@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { pauseTimer, startTimer, syncTimer, viewTimer } from '../engine/timer.ts'
 import { buildPhases, DEFAULT_SETTINGS, TABATA } from '../engine/workout.ts'
-import { parseSettings, recoverSession } from './storage.ts'
+import { DEFAULT_PREFERENCES, parsePreferences, parseSettings, recoverSession } from './storage.ts'
 
 const T0 = 1_800_000_000_000
 const timer = startTimer(
-  buildPhases({ ...DEFAULT_SETTINGS, mode: 'tabata', tabata: { ...TABATA, prep: false } }),
+  buildPhases({ ...DEFAULT_SETTINGS, mode: 'tabata', tabata: TABATA }),
   T0,
 )
 /** Same trip the data takes through localStorage. */
@@ -42,6 +42,12 @@ describe('reload recovery', () => {
     expect(recoverSession(raw, T0 + 24 * 3_600_000)).toBeNull()
   })
 
+  it('still reads a workout saved by the first version of the app', () => {
+    const { count: _, ...old } = timer
+    const session = recoverSession(stored({ timer: old, locked: false, savedAt: T0 }), T0 + 1000)!
+    expect(session).toMatchObject({ mode: 'intervals', countsRounds: false, timer: { count: 0 } })
+  })
+
   it.each([
     null,
     'nonsense',
@@ -57,7 +63,7 @@ describe('reload recovery', () => {
 
 describe('parseSettings', () => {
   it('round-trips saved settings', () => {
-    const settings = { ...DEFAULT_SETTINGS, mode: 'rest' as const, rest: { restSec: 120, prep: true } }
+    const settings = { ...DEFAULT_SETTINGS, mode: 'rest' as const, rest: { restSec: 120 } }
     expect(parseSettings(stored(settings))).toEqual(settings)
   })
 
@@ -65,5 +71,14 @@ describe('parseSettings', () => {
     const settings = parseSettings({ mode: 'tabata', tabata: { workSec: 99_999, rounds: 'x' } })
     expect(settings.tabata).toEqual({ ...TABATA, workSec: 3600 })
     expect(settings.intervals).toEqual(DEFAULT_SETTINGS.intervals)
+  })
+})
+
+describe('parsePreferences', () => {
+  it('round-trips, and falls back to defaults for anything unknown', () => {
+    const mine = { sound: 'chime', volume: 35, ticks: false, halfway: true, warning: false, loud: true, prepSec: 3, flash: false }
+    expect(parsePreferences(stored(mine))).toEqual(mine)
+    expect(parsePreferences({ sound: 'airhorn', volume: 'loud', prepSec: 7 })).toEqual(DEFAULT_PREFERENCES)
+    expect(parsePreferences(null)).toEqual(DEFAULT_PREFERENCES)
   })
 })

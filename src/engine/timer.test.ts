@@ -18,12 +18,12 @@ const MIN = 60 * SEC
 const tabata = (over: Partial<typeof TABATA> = {}): WorkoutSettings => ({
   ...DEFAULT_SETTINGS,
   mode: 'tabata',
-  tabata: { ...TABATA, prep: false, ...over },
+  tabata: { ...TABATA, ...over },
 })
 const startTabata = (over: Partial<typeof TABATA> = {}) => startTimer(buildPhases(tabata(over)), T0)
 const startRest = (restSec: number) =>
   startTimer(
-    buildPhases({ ...DEFAULT_SETTINGS, mode: 'rest', rest: { restSec, prep: false } }),
+    buildPhases({ ...DEFAULT_SETTINGS, mode: 'rest', rest: { restSec } }),
     T0,
   )
 
@@ -158,7 +158,7 @@ describe('pause and resume', () => {
 
 describe('phase transitions', () => {
   it('runs prep, then work and rest for each round, then finishes', () => {
-    let state = startTimer(buildPhases(tabata({ prep: true, rounds: 2 })), T0)
+    let state = startTimer(buildPhases(tabata({ rounds: 2 }), 10), T0)
     const seen: string[] = []
     while (state.status === 'running') {
       const v = viewTimer(state, state.phaseEndsAt - 1)

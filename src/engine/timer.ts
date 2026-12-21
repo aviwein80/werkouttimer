@@ -24,10 +24,12 @@ export interface TimerState {
   index: number
   /** Wall-clock end of the current phase. Only meaningful while running. */
   phaseEndsAt: number
-  /** Time left in the current phase. Only meaningful while paused. */
+  /** Time left in the current phase while paused, or when the workout was finished early. */
   pausedRemainingMs: number
   /** Wall-clock moment the workout finished, or null. */
   finishedAt: number | null
+  /** Rounds the user has tapped in, for modes with a round counter. */
+  count: number
 }
 
 export interface TimerView {
@@ -37,14 +39,27 @@ export interface TimerView {
   remainingMs: number
   /** Whole seconds to show. Rounds up, so 0 is only reached when the phase is over. */
   seconds: number
+  /** Whole seconds since the phase began, for modes that count up. */
+  elapsedSeconds: number
   /** Share of the phase still left, 1 to 0. */
   fraction: number
   round: number
   totalRounds: number
+  count: number
+  /** Finished by hand with time still on the clock, so it can be undone. */
+  canUndoFinish: boolean
 }
 
 /** Longest a phase can be stretched to with adjust(). */
 export const MAX_PHASE_MS = 60 * 60 * 1000
+
+/**
+ * Length of a stopwatch with no time cap. It is an ordinary phase that happens to be very
+ * long, so counting up runs on the same wall-clock maths as everything else.
+ */
+export const OPEN_ENDED_MS = 10 * 60 * 60 * 1000
+
+export const MAX_COUNT = 999
 
 export function startTimer(phases: Phase[], now: number): TimerState {
   const first = phases[0]
@@ -56,6 +71,7 @@ export function startTimer(phases: Phase[], now: number): TimerState {
     phaseEndsAt: now + first.durationMs,
     pausedRemainingMs: 0,
     finishedAt: null,
+    count: 0,
   }
 }
 
@@ -118,6 +134,33 @@ export function skipPhase(state: TimerState, now: number): TimerState {
     : { ...moved, phaseEndsAt: now + next.durationMs }
 }
 
+/** Stop now and keep the time on the clock. */
+export function finishTimer(state: TimerState, now: number): TimerState {
+  const current = syncTimer(state, now)
+  if (current.status === 'done') return current
+  return {
+    ...current,
+    status: 'done',
+    // Kept while running so undo can carry on as if the clock never stopped.
+    phaseEndsAt: current.status === 'running' ? current.phaseEndsAt : 0,
+    pausedRemainingMs: remainingIn(current, now),
+    finishedAt: now,
+  }
+}
+
+/** Take back a finish: a running clock picks up where it would have been, a paused one stays paused. */
+export function undoFinish(state: TimerState, now: number): TimerState {
+  if (state.status !== 'done' || state.pausedRemainingMs <= 0) return state
+  if (state.phaseEndsAt === 0) return { ...state, status: 'paused', finishedAt: null }
+  return syncTimer({ ...state, status: 'running', pausedRemainingMs: 0, finishedAt: null }, now)
+}
+
+/** Add or take away a counted round. Works after the buzzer too, for a round that just made it. */
+export function countRound(state: TimerState, delta: 1 | -1): TimerState {
+  const count = Math.min(MAX_COUNT, Math.max(0, state.count + delta))
+  return count === state.count ? state : { ...state, count }
+}
+
 /** Add or remove time from the current phase. Removing all that is left finishes the phase. */
 export function adjustPhase(state: TimerState, deltaMs: number, now: number): TimerState {
   const current = syncTimer(state, now)
@@ -148,14 +191,17 @@ export function viewTimer(state: TimerState, now: number): TimerView {
     next: current.phases[current.index + 1] ?? null,
     remainingMs,
     seconds: Math.ceil(remainingMs / 1000),
-    fraction: phase.durationMs > 0 ? remainingMs / phase.durationMs : 0,
+    elapsedSeconds: Math.floor((phase.durationMs - remainingMs) / 1000),
+    // An open-ended stopwatch has nothing to run out of, so it stays full.
+    fraction: phase.durationMs === OPEN_ENDED_MS ? 1 : remainingMs / phase.durationMs,
     round: Math.max(1, phase.round),
     totalRounds: current.phases.at(-1)!.round,
+    count: current.count,
+    canUndoFinish: current.status === 'done' && current.pausedRemainingMs > 0,
   }
 }
 
 function remainingIn(state: TimerState, now: number): number {
-  if (state.status === 'done') return 0
-  if (state.status === 'paused') return state.pausedRemainingMs
+  if (state.status !== 'running') return state.pausedRemainingMs
   return Math.max(0, state.phaseEndsAt - now)
 }

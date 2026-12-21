@@ -1,25 +1,28 @@
-import { entryCue, upcomingCues, type CueKind } from '../engine/cues.ts'
+import { entryCue, LONG_WORK_MS, upcomingCues, type CueKind, type CueOptions } from '../engine/cues.ts'
 import {
   adjustPhase,
+  countRound,
+  finishTimer,
   pauseTimer,
   resumeTimer,
   skipPhase,
   startTimer,
   syncTimer,
+  undoFinish,
   viewTimer,
-  type Phase,
   type TimerState,
   type TimerView,
 } from '../engine/timer.ts'
+import { buildPhases, type Mode, type WorkoutSettings } from '../engine/workout.ts'
 import { CuePlayer, type SoundStatus } from './audio.ts'
-import { loadSession, saveSession, type Session } from './storage.ts'
+import { loadPreferences, loadSession, saveSession, type Preferences, type Session } from './storage.ts'
 import { ScreenWakeLock } from './wakeLock.ts'
 
 export interface WorkoutSnapshot {
   /** Null when no workout is active. */
   view: TimerView | null
-  /** A rest timer has no work phases, and gets the -15s / +15s buttons. */
-  isRestTimer: boolean
+  mode: Mode
+  countsRounds: boolean
   locked: boolean
   sound: SoundStatus
   /** Goes up by one on every phase change, to trigger the full-screen pulse. */
@@ -37,6 +40,8 @@ const VIBRATION: Record<CueKind, number[]> = {
   work: [200],
   rest: [90, 70, 90],
   complete: [200, 100, 200, 100, 400],
+  halfway: [],
+  warning: [],
 }
 
 /**
@@ -45,6 +50,7 @@ const VIBRATION: Record<CueKind, number[]> = {
  */
 class WorkoutStore {
   #session: Session | null = loadSession(Date.now())
+  #preferences: Preferences = loadPreferences()
   #pulse = 0
   #listeners = new Set<() => void>()
   #wakeLock = new ScreenWakeLock()
@@ -72,10 +78,23 @@ class WorkoutStore {
   // --- Actions --------------------------------------------------------------
 
   /** Must be called directly from a tap or key handler, so iOS allows sound. */
-  start(phases: Phase[]): void {
+  start(settings: WorkoutSettings): void {
+    const { mode } = settings
+    const bell = mode === 'boxing' && settings.boxing.bell
+    // Sound first: opening the audio device can take a moment, and the clock must not
+    // already be running when it does, or the first tone comes in late.
+    this.#configureAudio(bell)
     this.#audio.unlock()
+
     const now = Date.now()
-    this.#session = { timer: startTimer(phases, now), locked: false, savedAt: now }
+    this.#session = {
+      mode,
+      bell,
+      countsRounds: mode === 'amrap' || (mode === 'forTime' && settings.forTime.countRounds),
+      timer: startTimer(buildPhases(settings, this.#preferences.prepSec), now),
+      locked: false,
+      savedAt: now,
+    }
     this.#announce()
     this.#commit(now)
   }
@@ -98,8 +117,37 @@ class WorkoutStore {
     this.#apply((timer, now) => adjustPhase(timer, deltaSec * 1000, now))
   }
 
+  /** Stop the clock early and keep the time on it. */
+  finish(): void {
+    this.#apply(finishTimer)
+  }
+
+  undoFinish(): void {
+    this.#audio.unlock()
+    this.#apply(undoFinish)
+  }
+
+  countRound(delta: 1 | -1): void {
+    this.#apply((timer) => countRound(timer, delta))
+    if ('vibrate' in navigator) navigator.vibrate(15)
+  }
+
+  setPreferences(preferences: Preferences): void {
+    this.#preferences = preferences
+    this.#configureAudio()
+    this.#publish()
+  }
+
+  /** Play a short sample so volume can be set by ear. Call from a tap. */
+  testSound(): void {
+    this.#audio.unlock()
+    this.#audio.playNow('work')
+    this.#audio.playNow('rest', 0.9)
+  }
+
   reset(): void {
     this.#session = null
+    this.#configureAudio()
     this.#commit(Date.now())
   }
 
@@ -134,6 +182,7 @@ class WorkoutStore {
 
   /** Attach page listeners. Returns a function that detaches them. */
   connect(): () => void {
+    this.#configureAudio()
     const onReturn = () => {
       if (document.visibilityState !== 'visible') return
       this.#audio.resume()
@@ -171,6 +220,13 @@ class WorkoutStore {
 
   // --- Internals ------------------------------------------------------------
 
+  /** Boxing rings its bell over the chosen pack, but mute always wins. */
+  #configureAudio(bell = this.#session?.bell ?? false): void {
+    const { sound, volume, loud } = this.#preferences
+    const pack = bell && sound !== 'mute' ? 'bell' : sound
+    this.#audio.configure({ pack, volume, loud })
+  }
+
   #apply(change: (timer: TimerState, now: number) => TimerState): void {
     // Settle any phase change that is already due before acting on the tap.
     this.sync()
@@ -180,7 +236,8 @@ class WorkoutStore {
     const timer = change(before, now)
     if (timer === before) return
     this.#session = { ...this.#session, timer }
-    if (timer.index !== before.index || timer.status === 'done') this.#announce()
+    const justFinished = timer.status === 'done' && before.status !== 'done'
+    if (timer.index !== before.index || justFinished) this.#announce()
     this.#commit(now)
   }
 
@@ -202,8 +259,17 @@ class WorkoutStore {
   }
 
   #bookCues(now: number): void {
-    const timer = this.#session?.timer
-    this.#audio.schedule(timer ? upcomingCues(timer, now, CUE_HORIZON_MS) : [], now)
+    const session = this.#session
+    if (!session) return this.#audio.schedule([], now)
+    const { ticks, halfway, warning } = this.#preferences
+    const options: CueOptions = {
+      ticks,
+      halfway,
+      warning,
+      // Boxers expect the clacker in every round, however short.
+      warningMinMs: session.mode === 'boxing' ? 0 : LONG_WORK_MS,
+    }
+    this.#audio.schedule(upcomingCues(session.timer, now, CUE_HORIZON_MS, options), now)
   }
 
   #publish(): void {
@@ -217,7 +283,8 @@ class WorkoutStore {
     const timer = this.#session?.timer
     return {
       view: timer ? viewTimer(timer, Date.now()) : null,
-      isRestTimer: timer !== undefined && !timer.phases.some((p) => p.kind === 'work'),
+      mode: this.#session?.mode ?? 'intervals',
+      countsRounds: this.#session?.countsRounds ?? false,
       locked: this.#session?.locked ?? false,
       sound: this.#audio.status,
       pulse: this.#pulse,
@@ -233,6 +300,7 @@ function sameSnapshot(a: WorkoutSnapshot, b: WorkoutSnapshot): boolean {
     a.pulse === b.pulse &&
     a.view?.seconds === b.view?.seconds &&
     a.view?.status === b.view?.status &&
+    a.view?.count === b.view?.count &&
     a.view?.phase === b.view?.phase
   )
 }

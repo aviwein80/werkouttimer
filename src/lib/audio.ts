@@ -1,53 +1,19 @@
 import type { Cue, CueKind } from '../engine/cues.ts'
-
-interface Note {
-  hz: number
-  /** Seconds after the cue begins. */
-  at: number
-  length: number
-  gain: number
-}
-
-interface Tone {
-  wave: OscillatorType
-  notes: Note[]
-}
-
-// Pitched around 700-1600 Hz, where phone speakers are loudest and music leaves room.
-const TONES: Record<CueKind, Tone> = {
-  tick: { wave: 'sine', notes: [{ hz: 1000, at: 0, length: 0.09, gain: 0.7 }] },
-  prep: { wave: 'sine', notes: [{ hz: 784, at: 0, length: 0.14, gain: 0.5 }] },
-  // Rising and bright: go.
-  work: {
-    wave: 'triangle',
-    notes: [
-      { hz: 880, at: 0, length: 0.14, gain: 1 },
-      { hz: 1319, at: 0.13, length: 0.45, gain: 1 },
-    ],
-  },
-  // Falling and rounder: ease off.
-  rest: {
-    wave: 'sine',
-    notes: [
-      { hz: 1047, at: 0, length: 0.16, gain: 0.9 },
-      { hz: 698, at: 0.15, length: 0.5, gain: 0.9 },
-    ],
-  },
-  complete: {
-    wave: 'triangle',
-    notes: [
-      { hz: 784, at: 0, length: 0.3, gain: 0.8 },
-      { hz: 988, at: 0.16, length: 0.3, gain: 0.8 },
-      { hz: 1175, at: 0.32, length: 0.3, gain: 0.8 },
-      { hz: 1568, at: 0.48, length: 1.1, gain: 0.9 },
-    ],
-  },
-}
+import type { SoundPack } from './storage.ts'
+import { TONES } from './tones.ts'
 
 /** How far the two clocks may slip apart before cues are booked again. */
 const MAX_SLIP_SEC = 0.05
 
-export type SoundStatus = 'on' | 'off' | 'unsupported'
+export type SoundStatus = 'on' | 'off' | 'muted' | 'unsupported'
+
+export interface SoundConfig {
+  pack: SoundPack
+  /** 0 to 100. */
+  volume: number
+  /** Override the iPhone silent switch. */
+  loud: boolean
+}
 
 /**
  * Plays cues with Web Audio. Cues are booked ahead on the audio clock rather than
@@ -55,7 +21,9 @@ export type SoundStatus = 'on' | 'off' | 'unsupported'
  */
 export class CuePlayer {
   #ctx: AudioContext | null = null
-  #output: AudioNode | null = null
+  #master: GainNode | null = null
+  #noise: AudioBuffer | null = null
+  #config: SoundConfig = { pack: 'beeps', volume: 100, loud: false }
   #booked = new Map<string, { at: number; stop: () => void }>()
   /** Wall-clock seconds minus audio-clock seconds when the current cues were booked. */
   #offset = 0
@@ -67,7 +35,15 @@ export class CuePlayer {
 
   get status(): SoundStatus {
     if (typeof AudioContext === 'undefined') return 'unsupported'
+    if (this.#config.pack === 'mute') return 'muted'
     return this.#ctx?.state === 'running' ? 'on' : 'off'
+  }
+
+  configure(config: SoundConfig): void {
+    // Cues already booked were built from the old pack.
+    if (config.pack !== this.#config.pack) this.cancelAll()
+    this.#config = config
+    this.#applyConfig()
   }
 
   /**
@@ -75,23 +51,23 @@ export class CuePlayer {
    * Never call it after an await.
    */
   unlock(): void {
-    if (typeof AudioContext === 'undefined') return
-    // "ambient" mixes with Spotify or Apple Music instead of pausing them.
-    const session = (navigator as { audioSession?: { type: string } }).audioSession
-    if (session) session.type = 'ambient'
-
+    if (typeof AudioContext === 'undefined' || this.#config.pack === 'mute') return
     if (!this.#ctx) {
       const ctx = new AudioContext()
+      const master = ctx.createGain()
       const limiter = ctx.createDynamicsCompressor()
-      limiter.connect(ctx.destination)
+      // The limiter comes last, so overlapping notes are tamed at any volume.
+      master.connect(limiter).connect(ctx.destination)
       ctx.onstatechange = () => {
         // The audio clock stops while suspended, so anything booked on it is now wrong.
         if (ctx.state !== 'running') this.cancelAll()
         this.#onStatusChange()
       }
       this.#ctx = ctx
-      this.#output = limiter
+      this.#master = master
+      this.#noise = whiteNoise(ctx)
     }
+    this.#applyConfig()
     this.resume()
 
     const silence = this.#ctx.createBufferSource()
@@ -105,14 +81,15 @@ export class CuePlayer {
     if (this.#ctx && this.#ctx.state !== 'running') this.#ctx.resume().catch(() => {})
   }
 
-  playNow(kind: CueKind): void {
-    if (this.#ctx) this.#play(kind, this.#ctx.currentTime)
+  /** Play a cue straight away, or `delaySec` from now. */
+  playNow(kind: CueKind, delaySec = 0): void {
+    if (this.#ctx) this.#play(kind, this.#ctx.currentTime + delaySec)
   }
 
   /** Make the booked cues match `cues`: drop the ones that no longer apply, add the new ones. */
   schedule(cues: Cue[], now: number): void {
     const ctx = this.#ctx
-    if (!ctx || ctx.state !== 'running') return
+    if (!ctx || ctx.state !== 'running' || this.#config.pack === 'mute') return
 
     const offset = now / 1000 - ctx.currentTime
     if (Math.abs(offset - this.#offset) > MAX_SLIP_SEC) {
@@ -141,26 +118,59 @@ export class CuePlayer {
     this.#booked.clear()
   }
 
+  #applyConfig(): void {
+    // "ambient" mixes with Spotify or Apple Music and obeys the silent switch. "playback"
+    // ignores the switch, but takes over from other audio.
+    const session = (navigator as { audioSession?: { type: string } }).audioSession
+    const type = this.#config.loud ? 'playback' : 'ambient'
+    if (session && session.type !== type) session.type = type
+    // Squared, because loudness is heard on a curve: this makes 50 sound about half as loud.
+    if (this.#master) this.#master.gain.value = (this.#config.volume / 100) ** 2
+  }
+
   #play(kind: CueKind, startsAt: number): () => void {
+    const { pack } = this.#config
+    if (pack === 'mute') return () => {}
     const ctx = this.#ctx!
-    const { wave, notes } = TONES[kind]
-    const oscillators = notes.map((note) => {
-      const osc = ctx.createOscillator()
-      const envelope = ctx.createGain()
+    const sources = TONES[pack][kind].map((note) => {
       const from = startsAt + note.at
-      osc.type = wave
-      osc.frequency.value = note.hz
+      const envelope = ctx.createGain()
       envelope.gain.setValueAtTime(0, from)
       envelope.gain.linearRampToValueAtTime(note.gain, from + 0.006)
       envelope.gain.exponentialRampToValueAtTime(0.001, from + note.length)
-      osc.connect(envelope).connect(this.#output!)
-      osc.start(from)
-      osc.stop(from + note.length + 0.02)
-      osc.onended = () => envelope.disconnect()
-      return osc
+      envelope.connect(this.#master!)
+
+      const source = note.wave === 'noise' ? this.#noiseSource(note.hz, envelope) : ctx.createOscillator()
+      if (source instanceof OscillatorNode) {
+        source.type = note.wave as OscillatorType
+        source.frequency.value = note.hz
+        source.connect(envelope)
+      }
+      source.start(from)
+      source.stop(from + note.length + 0.02)
+      source.onended = () => envelope.disconnect()
+      return source
     })
-    return () => oscillators.forEach((osc) => osc.stop())
+    return () => sources.forEach((source) => source.stop())
   }
+
+  #noiseSource(hz: number, output: AudioNode): AudioBufferSourceNode {
+    const source = this.#ctx!.createBufferSource()
+    source.buffer = this.#noise
+    const band = this.#ctx!.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = hz
+    band.Q.value = 1.2
+    source.connect(band).connect(output)
+    return source
+  }
+}
+
+function whiteNoise(ctx: AudioContext): AudioBuffer {
+  const buffer = ctx.createBuffer(1, ctx.sampleRate / 5, ctx.sampleRate)
+  const samples = buffer.getChannelData(0)
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
+  return buffer
 }
 
 function cueKey(cue: Cue): string {

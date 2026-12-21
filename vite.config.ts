@@ -16,8 +16,9 @@ export default defineConfig({
       manifest: {
         name: 'Workout Timer',
         short_name: 'Workout',
-        description: 'Interval, Tabata and rest timer that never drifts.',
+        description: 'Gym timer for intervals, Tabata, EMOM, AMRAP, For Time, boxing and rest.',
         display: 'standalone',
+        id: '/',
         start_url: '/',
         background_color: '#0B0D10',
         theme_color: '#0B0D10',

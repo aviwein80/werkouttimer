@@ -6,13 +6,16 @@ import { MinusIcon, PlusIcon } from './icons.tsx'
 const REPEAT_DELAY_MS = 400
 const REPEAT_EVERY_MS = 90
 
+/** What a plain typed number means. Durations also accept m:ss. */
+type Unit = 'seconds' | 'minutes' | 'count'
+
 interface Props {
   label: string
-  unit: 'time' | 'count'
+  unit: Unit
   value: number
   range: Range
   onChange: (value: number) => void
-  /** The rest timer has a single setting, shown large with its label hidden. */
+  /** For modes built around one number: shown large, centred, with no visible label. */
   large?: boolean
 }
 
@@ -20,8 +23,12 @@ export function Stepper({ label, unit, value, range, onChange, large = false }: 
   const id = useId()
   /** What is being typed, or null when the field is showing the saved value. */
   const [draft, setDraft] = useState<string | null>(null)
-  const parse = unit === 'time' ? parseDuration : (t: string) => (/^\d{1,3}$/.test(t) ? Number(t) : null)
-  const shown = unit === 'time' ? formatDigits(value, 'm:ss') : String(value)
+  const isTime = unit !== 'count'
+  const plainUnitSec = unit === 'minutes' ? 60 : 1
+  const parse = (text: string) =>
+    isTime ? parseDuration(text, plainUnitSec) : /^\d{1,3}$/.test(text) ? Number(text) : null
+  const shown = isTime ? formatDigits(value, 'm:ss') : String(value)
+  const hint = draft !== null && isTime && `in ${unit}`
 
   const input = (
     <input
@@ -30,11 +37,12 @@ export function Stepper({ label, unit, value, range, onChange, large = false }: 
       inputMode="numeric"
       enterKeyHint="done"
       autoComplete="off"
-      aria-label={unit === 'time' ? `${label}, in seconds` : label}
+      aria-label={isTime ? `${label}, in ${unit}` : label}
       value={draft ?? shown}
       onFocus={(e) => {
         const field = e.currentTarget
-        setDraft(String(value))
+        // Whole units are quicker to edit as a plain number, and phone keypads have no colon.
+        setDraft(value % plainUnitSec === 0 ? String(value / plainUnitSec) : shown)
         requestAnimationFrame(() => field.select())
       }}
       onChange={(e) => {
@@ -57,17 +65,14 @@ export function Stepper({ label, unit, value, range, onChange, large = false }: 
     <div className={large ? 'relative' : 'relative flex items-center'}>
       <label htmlFor={id} className={large ? 'sr-only' : 'w-[min(6rem,20vw)] shrink-0 text-base font-semibold min-[360px]:text-lg short:w-18'}>
         {label}
-        {draft !== null && unit === 'time' && !large && (
-          <span className="absolute top-full left-0 -mt-3.5 text-sm font-medium text-muted">
-            in seconds
-          </span>
-        )}
+        {hint && !large && <span className="absolute top-full left-0 -mt-3.5 text-sm font-medium text-muted">{hint}</span>}
       </label>
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <StepButton label={`Less ${label.toLowerCase()}`} direction={-1} {...{ value, range, onChange }} />
         {input}
         <StepButton label={`More ${label.toLowerCase()}`} direction={1} {...{ value, range, onChange }} />
       </div>
+      {hint && large && <p className="absolute inset-x-0 top-full -mt-2 text-center text-sm font-medium text-muted">{hint}</p>}
     </div>
   )
 }

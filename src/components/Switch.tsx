@@ -1,19 +1,24 @@
 interface Props {
   label: string
+  /** One line on what it does, when the label is not enough. */
+  note?: string
   checked: boolean
   onChange: (checked: boolean) => void
 }
 
-export function Switch({ label, checked, onChange }: Props) {
+export function Switch({ label, note, checked, onChange }: Props) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="group flex h-12 w-full items-center justify-between gap-4 text-left text-base font-medium"
+      className="group flex min-h-12 w-full items-center justify-between gap-4 text-left text-base font-medium"
     >
-      {label}
+      <span className={note && 'py-2'}>
+        {label}
+        {note && <span className="mt-0.5 block text-sm leading-snug font-normal text-muted">{note}</span>}
+      </span>
       <span className="flex h-7 w-12 shrink-0 items-center rounded-full bg-line p-0.75 transition-colors group-aria-checked:bg-ink">
         <span className="size-5.5 rounded-full bg-ground transition-transform group-aria-checked:translate-x-5" />
       </span>

@@ -7,7 +7,7 @@ export function formatClock(totalSec: number): string {
   return hours > 0 ? `${hours}:${pad(minutes)}:${seconds}` : `${minutes}:${seconds}`
 }
 
-export type DigitLayout = 'ss' | 'm:ss' | 'mm:ss'
+export type DigitLayout = 'ss' | 'm:ss' | 'mm:ss' | 'mmm:ss'
 
 /**
  * Digit layout for a whole phase, picked from its length rather than from the time
@@ -16,20 +16,25 @@ export type DigitLayout = 'ss' | 'm:ss' | 'mm:ss'
 export function digitLayout(phaseMs: number): DigitLayout {
   const sec = Math.ceil(phaseMs / 1000)
   if (sec < 60) return 'ss'
-  return sec < 600 ? 'm:ss' : 'mm:ss'
+  if (sec < 600) return 'm:ss'
+  return sec < 6000 ? 'mm:ss' : 'mmm:ss'
 }
 
 export function formatDigits(seconds: number, layout: DigitLayout): string {
   if (layout === 'ss') return pad(seconds)
   const minutes = Math.floor(seconds / 60)
-  return `${layout === 'mm:ss' ? pad(minutes) : minutes}:${pad(seconds % 60)}`
+  return `${layout === 'm:ss' ? minutes : pad(minutes)}:${pad(seconds % 60)}`
 }
 
-/** Reads "90" as 90 seconds and "1:30" as a minute and a half. Null if it is neither. */
-export function parseDuration(text: string): number | null {
+/**
+ * Reads "1:30" as a minute and a half, and a plain number in the given unit: "90" is 90
+ * seconds, or 90 minutes for time caps. Null if it is neither.
+ */
+export function parseDuration(text: string, plainUnitSec: 1 | 60 = 1): number | null {
   const match = /^(?:(\d{1,3}):)?(\d{1,4})$/.exec(text.trim())
   if (!match) return null
-  return Number(match[1] ?? 0) * 60 + Number(match[2])
+  if (match[1] === undefined) return Number(match[2]) * plainUnitSec
+  return Number(match[1]) * 60 + Number(match[2])
 }
 
 function pad(n: number): string {
