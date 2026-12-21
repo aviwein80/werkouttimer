@@ -1,4 +1,5 @@
 import { entryCue, LONG_WORK_MS, upcomingCues, type CueKind, type CueOptions } from '../engine/cues.ts'
+import { entryId, historyEntry } from '../engine/history.ts'
 import {
   adjustPhase,
   countRound,
@@ -13,9 +14,18 @@ import {
   type TimerState,
   type TimerView,
 } from '../engine/timer.ts'
-import { buildPhases, type Mode, type WorkoutSettings } from '../engine/workout.ts'
+import { applyConfig, buildPhases, DEFAULT_SETTINGS, type Mode, type ModeConfig } from '../engine/workout.ts'
 import { CuePlayer, type SoundStatus } from './audio.ts'
-import { loadPreferences, loadSession, saveSession, type Preferences, type Session } from './storage.ts'
+import {
+  forgetEntry,
+  isStale,
+  loadPreferences,
+  loadSession,
+  recordEntry,
+  saveSession,
+  type Preferences,
+  type Session,
+} from './storage.ts'
 import { ScreenWakeLock } from './wakeLock.ts'
 
 export interface WorkoutSnapshot {
@@ -49,7 +59,7 @@ const VIBRATION: Record<CueKind, number[]> = {
  * vibration, wake lock and page visibility. React only reads snapshots from it.
  */
 class WorkoutStore {
-  #session: Session | null = loadSession(Date.now())
+  #session: Session | null = openSession()
   #preferences: Preferences = loadPreferences()
   #pulse = 0
   #listeners = new Set<() => void>()
@@ -78,9 +88,10 @@ class WorkoutStore {
   // --- Actions --------------------------------------------------------------
 
   /** Must be called directly from a tap or key handler, so iOS allows sound. */
-  start(settings: WorkoutSettings): void {
-    const { mode } = settings
-    const bell = mode === 'boxing' && settings.boxing.bell
+  start(config: ModeConfig, presetName: string | null): void {
+    this.#logIfUnfinished()
+    const { mode } = config
+    const bell = config.mode === 'boxing' && config.settings.bell
     // Sound first: opening the audio device can take a moment, and the clock must not
     // already be running when it does, or the first tone comes in late.
     this.#configureAudio(bell)
@@ -89,14 +100,22 @@ class WorkoutStore {
     const now = Date.now()
     this.#session = {
       mode,
+      config,
+      presetName,
+      startedAt: now,
       bell,
-      countsRounds: mode === 'amrap' || (mode === 'forTime' && settings.forTime.countRounds),
-      timer: startTimer(buildPhases(settings, this.#preferences.prepSec), now),
+      countsRounds: mode === 'amrap' || (config.mode === 'forTime' && config.settings.countRounds),
+      timer: startTimer(buildPhases(applyConfig(DEFAULT_SETTINGS, config), this.#preferences.prepSec), now),
       locked: false,
       savedAt: now,
     }
     this.#announce()
     this.#commit(now)
+  }
+
+  /** Run the same workout again from the top. Call from a tap, like start(). */
+  restart(): void {
+    if (this.#session) this.start(this.#session.config, this.#session.presetName)
   }
 
   togglePause(): void {
@@ -145,7 +164,9 @@ class WorkoutStore {
     this.#audio.playNow('rest', 0.9)
   }
 
-  reset(): void {
+  /** Leave the workout and go back to setup. */
+  exit(): void {
+    this.#logIfUnfinished()
     this.#session = null
     this.#configureAudio()
     this.#commit(Date.now())
@@ -174,6 +195,7 @@ class WorkoutStore {
         // The tone itself was booked in advance, so only the buzz is needed here.
         if (now - enteredAt < FRESH_MS) vibrate(entryCue(timer))
       }
+      if (timer.status === 'done') log(this.#session, now)
       this.#commit(now)
       return
     }
@@ -238,7 +260,16 @@ class WorkoutStore {
     this.#session = { ...this.#session, timer }
     const justFinished = timer.status === 'done' && before.status !== 'done'
     if (timer.index !== before.index || justFinished) this.#announce()
+    // Kept up to date on the done screen too, where rounds can still be corrected.
+    if (timer.status === 'done') log(this.#session, now)
+    else if (before.status === 'done') forgetEntry(entryId(this.#session))
     this.#commit(now)
+  }
+
+  /** A finished workout is in the history already: this catches one that is being cut short. */
+  #logIfUnfinished(): void {
+    this.sync()
+    if (this.#session && this.#session.timer.status !== 'done') log(this.#session, Date.now())
   }
 
   /** Signal a phase the user just moved into by hand. */
@@ -292,6 +323,23 @@ class WorkoutStore {
   }
 }
 
+/** Pick up the workout that was on when the app was last closed, and log it if it has ended since. */
+function openSession(): Session | null {
+  const now = Date.now()
+  const session = loadSession(now)
+  if (!session) return null
+  const stale = isStale(session, now)
+  if (stale || session.timer.status === 'done') log(session, now)
+  if (stale) saveSession(null)
+  return stale ? null : session
+}
+
+/** Save a workout to the history, or update it there. */
+function log(session: Session, now: number): void {
+  const entry = historyEntry(session, session.timer, now)
+  if (entry) recordEntry(entry)
+}
+
 /** True when nothing visible differs, so React can skip the frame. */
 function sameSnapshot(a: WorkoutSnapshot, b: WorkoutSnapshot): boolean {
   return (
@@ -301,6 +349,7 @@ function sameSnapshot(a: WorkoutSnapshot, b: WorkoutSnapshot): boolean {
     a.view?.seconds === b.view?.seconds &&
     a.view?.status === b.view?.status &&
     a.view?.count === b.view?.count &&
+    a.view?.canUndoFinish === b.view?.canUndoFinish &&
     a.view?.phase === b.view?.phase
   )
 }

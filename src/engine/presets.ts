@@ -1,5 +1,5 @@
 import { formatDigits } from '../lib/format.ts'
-import { currentConfig, MODE_LABEL, TABATA, type ModeConfig, type WorkoutSettings } from './workout.ts'
+import { applyConfig, currentConfig, MODE_LABEL, TABATA, type ModeConfig, type WorkoutSettings } from './workout.ts'
 
 export interface Preset {
   id: string
@@ -49,7 +49,7 @@ export function describeConfig(config: ModeConfig): string {
     case 'tabata':
     case 'boxing': {
       const { workSec, restSec, rounds } = config.settings
-      return `${clock(workSec)} work, ${clock(restSec)} rest, ${plural(rounds, 'round')}`
+      return `${clock(workSec)} work, ${restSec > 0 ? clock(restSec) : 'no'} rest, ${plural(rounds, 'round')}`
     }
     case 'emom':
       return `Every ${clock(config.settings.everySec)}, ${plural(config.settings.rounds, 'round')}`
@@ -60,6 +60,13 @@ export function describeConfig(config: ModeConfig): string {
     case 'rest':
       return `${clock(config.settings.restSec)} rest`
   }
+}
+
+/** The preset last loaded, unless the setup has been changed since. */
+export function presetInUse(presets: Preset[], lastId: string | null, settings: WorkoutSettings): Preset | null {
+  const preset = presets.find((p) => p.id === lastId)
+  const unchanged = preset && JSON.stringify(applyConfig(settings, preset.config)) === JSON.stringify(settings)
+  return unchanged ? preset : null
 }
 
 export function suggestName(config: ModeConfig): string {

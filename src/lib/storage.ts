@@ -1,4 +1,5 @@
 import { syncTimer, type Phase, type TimerState } from '../engine/timer.ts'
+import { MAX_HISTORY, putEntry, removeEntry, type HistoryEntry } from '../engine/history.ts'
 import { MAX_NAME_LENGTH, STARTER_PRESETS, type Preset } from '../engine/presets.ts'
 import {
   BOXING_REST_RANGE,
@@ -6,6 +7,7 @@ import {
   BOXING_WORK_RANGE,
   CAP_RANGE,
   clampTo,
+  currentConfig,
   DEFAULT_SETTINGS,
   EVERY_RANGE,
   MODES,
@@ -60,6 +62,11 @@ export const DEFAULT_PREFERENCES: Preferences = {
 
 export interface Session {
   mode: Mode
+  /** Exactly what is being run, for Restart and for the history. */
+  config: ModeConfig
+  presetName: string | null
+  /** Wall-clock moment of the tap on Start. Doubles as the workout's id in the history. */
+  startedAt: number
   /** Boxing rings its own bell unless the user turned that off. */
   bell: boolean
   /** Show the tap-to-count round counter. */
@@ -74,6 +81,8 @@ const SETTINGS_KEY = 'workout-timer:settings:v1'
 const SESSION_KEY = 'workout-timer:session:v1'
 const PREFERENCES_KEY = 'workout-timer:preferences:v1'
 const PRESETS_KEY = 'workout-timer:presets:v1'
+const LAST_PRESET_KEY = 'workout-timer:last-preset:v1'
+const HISTORY_KEY = 'workout-timer:history:v1'
 /** Also read by the inline script in index.html. */
 const THEME_KEY = 'workout-timer:theme'
 
@@ -124,13 +133,43 @@ export function savePresets(presets: Preset[]): void {
   write(PRESETS_KEY, presets)
 }
 
+/** Id of the preset last loaded or saved. */
+export function loadLastPreset(): string | null {
+  const id = read(LAST_PRESET_KEY)
+  return typeof id === 'string' ? id : null
+}
+
+export function saveLastPreset(id: string | null): void {
+  write(LAST_PRESET_KEY, id)
+}
+
+export function loadHistory(): HistoryEntry[] {
+  return parseHistory(read(HISTORY_KEY))
+}
+
+export function saveHistory(history: HistoryEntry[]): void {
+  write(HISTORY_KEY, history)
+}
+
+/** Add one workout to the stored history, or update it if it is already there. */
+export function recordEntry(entry: HistoryEntry): void {
+  saveHistory(putEntry(loadHistory(), entry))
+}
+
+export function forgetEntry(id: string): void {
+  const history = loadHistory()
+  const rest = removeEntry(history, id)
+  if (rest.length < history.length) saveHistory(rest)
+}
+
 /** Ask the browser not to clear saved data when space runs low. Fine if it says no. */
 export function keepStorage(): void {
   navigator.storage?.persist?.().catch(() => {})
 }
 
+/** The saved workout, brought up to `now`. It may be too old to show: see isStale(). */
 export function loadSession(now: number): Session | null {
-  return recoverSession(read(SESSION_KEY), now)
+  return parseSession(read(SESSION_KEY), now)
 }
 
 export function saveSession(session: Session | null): void {
@@ -179,37 +218,65 @@ export function parsePresets(raw: unknown): Preset[] {
   if (!Array.isArray(raw)) return STARTER_PRESETS
   return raw.flatMap((p: unknown): Preset[] => {
     if (!isRecord(p) || typeof p.id !== 'string' || typeof p.name !== 'string') return []
-    if (!isRecord(p.config) || !isMode(p.config.mode)) return []
-    const { mode, settings } = p.config
-    return [
-      {
-        id: p.id,
-        name: p.name.slice(0, MAX_NAME_LENGTH),
-        config: { mode, settings: PARSE_MODE[mode](settings) } as ModeConfig,
-      },
-    ]
+    const config = parseConfig(p.config)
+    return config ? [{ id: p.id, name: p.name.slice(0, MAX_NAME_LENGTH), config }] : []
   })
 }
 
-/** Rebuild an active workout from storage and bring it up to the present moment. */
-export function recoverSession(raw: unknown, now: number): Session | null {
+/** Skips damaged entries, so one bad line never costs the rest. */
+export function parseHistory(raw: unknown): HistoryEntry[] {
+  if (!Array.isArray(raw)) return []
+  const entries = raw.flatMap((e: unknown): HistoryEntry[] => {
+    if (!isRecord(e) || typeof e.id !== 'string' || !isCount(e.startedAt) || !isCount(e.elapsedSec)) return []
+    const config = parseConfig(e.config)
+    if (!config) return []
+    return [
+      {
+        id: e.id,
+        startedAt: e.startedAt,
+        config,
+        presetName: typeof e.presetName === 'string' ? e.presetName.slice(0, MAX_NAME_LENGTH) : null,
+        elapsedSec: e.elapsedSec,
+        rounds: isCount(e.rounds) ? e.rounds : null,
+        endedEarly: e.endedEarly === true,
+      },
+    ]
+  })
+  return entries.slice(0, MAX_HISTORY)
+}
+
+/** Rebuild a saved workout and bring it up to the present moment. */
+export function parseSession(raw: unknown, now: number): Session | null {
   if (!isRecord(raw) || !isTimerState(raw.timer)) return null
   const savedAt = typeof raw.savedAt === 'number' ? raw.savedAt : 0
   // Sessions saved by the first version carry no mode or count.
   const saved = { ...raw.timer, count: Number.isInteger(raw.timer.count) ? raw.timer.count : 0 }
   const timer = syncTimer(saved, now)
   const hasWork = timer.phases.some((p) => p.kind === 'work')
-
-  if (timer.status === 'done' && now - (timer.finishedAt ?? 0) > KEEP_DONE_MS) return null
-  if (timer.status === 'paused' && now - savedAt > KEEP_PAUSED_MS) return null
+  const mode = isMode(raw.mode) ? raw.mode : hasWork ? 'intervals' : 'rest'
   return {
-    mode: isMode(raw.mode) ? raw.mode : hasWork ? 'intervals' : 'rest',
+    mode,
+    // Sessions from before the history: the setup cannot have changed since they were started.
+    config: parseConfig(raw.config) ?? currentConfig({ ...loadSettings(), mode }),
+    presetName: typeof raw.presetName === 'string' ? raw.presetName : null,
+    startedAt: isCount(raw.startedAt) ? raw.startedAt : savedAt,
     bell: raw.bell === true,
     countsRounds: raw.countsRounds === true,
     timer,
     locked: raw.locked === true && timer.status !== 'done',
     savedAt,
   }
+}
+
+/** Too old to open the app on: finished a while ago, or paused and forgotten. */
+export function isStale({ timer, savedAt }: Session, now: number): boolean {
+  if (timer.status === 'done') return now - (timer.finishedAt ?? 0) > KEEP_DONE_MS
+  return timer.status === 'paused' && now - savedAt > KEEP_PAUSED_MS
+}
+
+function parseConfig(raw: unknown): ModeConfig | null {
+  if (!isRecord(raw) || !isMode(raw.mode)) return null
+  return { mode: raw.mode, settings: PARSE_MODE[raw.mode](raw.settings) } as ModeConfig
 }
 
 function parseIntervals(raw: unknown, fallback: IntervalSettings): IntervalSettings {
@@ -286,6 +353,10 @@ function isPhase(v: unknown): v is Phase {
     v.durationMs > 0 &&
     Number.isInteger(v.round)
   )
+}
+
+function isCount(v: unknown): v is number {
+  return Number.isInteger(v) && (v as number) >= 0
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parsePresets } from '../lib/storage.ts'
-import { addPreset, deletePreset, describeConfig, renamePreset, STARTER_PRESETS } from './presets.ts'
+import { addPreset, deletePreset, describeConfig, presetInUse, renamePreset, STARTER_PRESETS } from './presets.ts'
 import { applyConfig, DEFAULT_SETTINGS, MODES, type WorkoutSettings } from './workout.ts'
 
 const stored = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown
@@ -42,6 +42,22 @@ describe('preset library', () => {
   })
 })
 
+describe('preset in use', () => {
+  const tabata = STARTER_PRESETS[0]!
+  const loaded = applyConfig(DEFAULT_SETTINGS, tabata.config)
+
+  it('is the one last loaded, until the setup is changed', () => {
+    expect(presetInUse(STARTER_PRESETS, tabata.id, loaded)).toBe(tabata)
+    expect(presetInUse(STARTER_PRESETS, tabata.id, { ...loaded, tabata: { ...loaded.tabata, rounds: 9 } })).toBeNull()
+    expect(presetInUse(STARTER_PRESETS, tabata.id, { ...loaded, mode: 'rest' })).toBeNull()
+  })
+
+  it('is nothing when none was loaded, or it has been deleted', () => {
+    expect(presetInUse(STARTER_PRESETS, null, loaded)).toBeNull()
+    expect(presetInUse(deletePreset(STARTER_PRESETS, tabata.id), tabata.id, loaded)).toBeNull()
+  })
+})
+
 describe('stored presets', () => {
   it('gives starters on the first visit only', () => {
     expect(parsePresets(null)).toBe(STARTER_PRESETS)
@@ -65,5 +81,10 @@ describe('stored presets', () => {
       '3:00 work, 1:00 rest, 3 rounds',
       '1:30 rest',
     ])
+  })
+
+  it('says "no rest" rather than a rest of 0:00', () => {
+    const settings = { workSec: 40, restSec: 0, rounds: 5, skipFinalRest: true }
+    expect(describeConfig({ mode: 'intervals', settings })).toBe('0:40 work, no rest, 5 rounds')
   })
 })

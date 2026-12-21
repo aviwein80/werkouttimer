@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { TimerView } from '../engine/timer.ts'
 import type { Mode } from '../engine/workout.ts'
 import { formatDigits } from '../lib/format.ts'
@@ -7,18 +7,25 @@ import { HoldButton } from './HoldButton.tsx'
 import { LockIcon } from './icons.tsx'
 import { PRIMARY, SECONDARY } from './styles.ts'
 
-const SMALL = `${SECONDARY} h-14 text-base`
-// On short screens the three-button row wraps, with Reset alone at the bottom, away from Skip.
-const WRAPPING_RESET = `${SMALL} short:order-last short:col-span-2`
+/** Rows stack above the thumb on phones, and sit side by side as one bar on desktops. */
+const ROWS = 'flex flex-col gap-3 deck:flex-row'
+const ROW = 'grid gap-3 deck:flex-1'
+const SMALL = `${SECONDARY} h-14 text-base deck:h-20 deck:text-xl`
+// On short screens the three-button row wraps, with Restart alone at the bottom, away from Skip.
+const WRAPPING_RESTART = `${SMALL} short:order-last short:col-span-2`
+
+/** How long the done screen ignores taps: one meant for Pause must not land on Repeat. */
+const SETTLE_MS = 700
 
 interface Props {
   mode: Mode
   countsRounds: boolean
   view: TimerView
   locked: boolean
+  onRestart: () => void
 }
 
-export function RunControls({ mode, countsRounds, view, locked }: Props) {
+export function RunControls({ mode, countsRounds, view, locked, onRestart }: Props) {
   const paused = view.status === 'paused'
   // Mode-specific buttons only make sense once the get-ready countdown is over.
   const started = view.phase.kind !== 'prep'
@@ -35,12 +42,17 @@ export function RunControls({ mode, countsRounds, view, locked }: Props) {
       <LockIcon />
     </button>
   )
+  const restart = (className: string) => (
+    <button type="button" onClick={onRestart} className={className}>
+      Restart
+    </button>
+  )
 
   return (
     <div className="relative">
-      <div inert={locked} className={`flex flex-col gap-3 ${locked ? 'invisible' : ''}`}>
+      <div inert={locked} className={`${ROWS} ${locked ? 'invisible' : ''}`}>
         {mode === 'rest' && (
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`${ROW} grid-cols-2`}>
             <AdjustButton deltaSec={-15}>-15s</AdjustButton>
             <AdjustButton deltaSec={15}>+15s</AdjustButton>
           </div>
@@ -49,23 +61,22 @@ export function RunControls({ mode, countsRounds, view, locked }: Props) {
 
         {stopwatch ? (
           <>
-            <div className="grid grid-cols-2 gap-3">
+            <div className={`${ROW} grid-cols-2`}>
               {pause(`${SECONDARY} h-20 text-xl`)}
               <button type="button" onClick={() => workoutStore.finish()} className={`${PRIMARY} h-20 text-xl`}>
                 Finish
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <ResetButton paused={paused} className={SMALL} />
+            <div className={`${ROW} grid-cols-2`}>
+              {restart(SMALL)}
               {lock}
             </div>
           </>
         ) : (
           <>
-            {counting ? pause(`${SECONDARY} h-16 text-xl`) : pause(`${PRIMARY} h-20 text-2xl`)}
-            {/* Fixed columns, so nothing moves under a thumb when Reset changes its label. */}
-            <div className="grid grid-cols-[1fr_3.5rem_1fr] gap-3 short:grid-cols-2">
-              <ResetButton paused={paused} className={WRAPPING_RESET} />
+            {pause(`${counting ? `${SECONDARY} h-16 text-xl` : `${PRIMARY} h-20 text-2xl`} deck:h-20 deck:flex-1`)}
+            <div className={`${ROW} grid-cols-[1fr_3.5rem_1fr] deck:grid-cols-[1fr_5rem_1fr] short:grid-cols-2`}>
+              {restart(WRAPPING_RESTART)}
               {lock}
               {mode === 'amrap' && started ? (
                 <button type="button" onClick={() => workoutStore.finish()} className={SMALL}>
@@ -83,7 +94,7 @@ export function RunControls({ mode, countsRounds, view, locked }: Props) {
       {locked && (
         <HoldButton
           onHold={() => workoutStore.setLocked(false)}
-          className={`${SECONDARY} absolute! inset-x-0 bottom-0 h-20 text-xl`}
+          className={`${SECONDARY} absolute! inset-x-0 bottom-0 h-20 text-xl deck:mx-auto deck:max-w-xl`}
         >
           Hold to unlock
         </HoldButton>
@@ -97,33 +108,36 @@ interface DoneProps {
   countsRounds: boolean
   view: TimerView
   restSec: number
-  onRepeat: () => void
 }
 
-export function DoneControls({ mode, countsRounds, view, restSec, onRepeat }: DoneProps) {
+export function DoneControls({ mode, countsRounds, view, restSec }: DoneProps) {
+  // The buttons are drawn at once and only their taps are held back. Hiding them until an
+  // animation had run left the screen blank wherever the browser stalled that animation.
+  const [shownAt] = useState(() => performance.now())
+  const settled = (act: () => void) => () => {
+    if (performance.now() - shownAt >= SETTLE_MS) act()
+  }
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className={ROWS}>
       {/* Stays exactly where it was, so a round that beats the buzzer can still be counted. */}
       {countsRounds && <RoundCounter count={view.count} primary={false} />}
-      {/* Held back briefly: a tap meant for Pause must not land on Repeat and lose the result. */}
-      <div className="settle flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={onRepeat}
-          className={`${PRIMARY} w-full ${countsRounds ? 'h-16 text-2xl' : 'h-24 text-3xl short:text-2xl'}`}
-        >
-          Repeat{mode === 'rest' && ` ${formatDigits(restSec, 'm:ss')}`}
-        </button>
-        <div className={`grid gap-3 ${view.canUndoFinish ? 'grid-cols-2 short:grid-cols-1' : ''}`}>
-          {view.canUndoFinish && (
-            <button type="button" onClick={() => workoutStore.undoFinish()} className={SMALL}>
-              Keep going
-            </button>
-          )}
-          <button type="button" onClick={() => workoutStore.reset()} className={SMALL}>
-            Back to setup
+      <button
+        type="button"
+        onClick={settled(() => workoutStore.restart())}
+        className={`${PRIMARY} deck:h-20 deck:flex-1 deck:text-2xl ${countsRounds ? 'h-16 text-2xl' : 'h-24 text-3xl short:text-2xl'}`}
+      >
+        Repeat{mode === 'rest' && ` ${formatDigits(restSec, 'm:ss')}`}
+      </button>
+      <div className={`${ROW} ${view.canUndoFinish ? 'grid-cols-2 short:grid-cols-1' : ''}`}>
+        {view.canUndoFinish && (
+          <button type="button" onClick={settled(() => workoutStore.undoFinish())} className={SMALL}>
+            Keep going
           </button>
-        </div>
+        )}
+        <button type="button" onClick={settled(() => workoutStore.exit())} className={SMALL}>
+          Back to setup
+        </button>
       </div>
     </div>
   )
@@ -131,7 +145,7 @@ export function DoneControls({ mode, countsRounds, view, restSec, onRepeat }: Do
 
 function RoundCounter({ count, primary }: { count: number; primary: boolean }) {
   return (
-    <div className="grid grid-cols-[4.5rem_1fr] gap-3">
+    <div className={`${ROW} grid-cols-[4.5rem_1fr]`}>
       <button
         type="button"
         aria-label="Take back a round"
@@ -152,21 +166,9 @@ function RoundCounter({ count, primary }: { count: number; primary: boolean }) {
   )
 }
 
-function ResetButton({ paused, className }: { paused: boolean; className: string }) {
-  return paused ? (
-    <button type="button" onClick={() => workoutStore.reset()} className={className}>
-      Reset
-    </button>
-  ) : (
-    <HoldButton onHold={() => workoutStore.reset()} className={className}>
-      Hold to reset
-    </HoldButton>
-  )
-}
-
 function AdjustButton({ deltaSec, children }: { deltaSec: number; children: ReactNode }) {
   return (
-    <button type="button" onClick={() => workoutStore.adjust(deltaSec)} className={`${SECONDARY} h-16 text-xl`}>
+    <button type="button" onClick={() => workoutStore.adjust(deltaSec)} className={`${SECONDARY} h-16 text-xl deck:h-20`}>
       {children}
     </button>
   )

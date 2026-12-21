@@ -22,20 +22,26 @@ Vite, React, TypeScript (strict), Tailwind CSS v4, Vitest, vite-plugin-pwa. No b
 lives in `localStorage`. The Archivo font is self-hosted in `src/assets`.
 
     npm run dev        # http://localhost:5173
-    npm test           # engine, mode, cue, preset, storage and format tests
+    npm test           # engine, mode, cue, preset, history, storage and format tests
+    npm run test:e2e   # real-browser tests on the production build (once: npx playwright install chromium)
     npx tsc --noEmit   # type check
     npm run build      # type check and production build (offline support only works in this build)
 
 ## Layout
 
 - `src/engine/`: pure logic, no browser APIs. `timer.ts` (state machine), `cues.ts` (which sound is
-  due when), `workout.ts` (modes, their settings, limits and phases), `presets.ts` (saved library).
+  due when), `workout.ts` (modes, their settings, limits and phases), `presets.ts` (saved library),
+  `history.ts` (which workouts are kept, and what is said about them).
 - `src/lib/workoutStore.ts`: the only place the engine meets the device (storage, sound, vibration,
   wake lock, visibility). React reads its snapshots.
 - `src/lib/`: `audio.ts` (booking cues), `tones.ts` (sound packs as data), `storage.ts` (everything
-  saved, and the checks on reading it back), `wakeLock.ts`, `format.ts`.
+  saved, and the checks on reading it back), `typedInput.ts` (what a typed number means),
+  `wakeLock.ts`, `format.ts`.
+- `src/hooks/`: `useTheme.ts`, `useBackButton.ts`.
 - `src/components/`: `SetupScreen` with `ModeBar` and `ModeFields`; `RunScreen` with `RunControls`,
-  its words and numbers coming from `runDisplay.ts`; `PresetsSheet` and `SettingsSheet` in `Sheet`.
+  its words and numbers coming from `runDisplay.ts`; `HistorySheet`, `PresetsSheet` and
+  `SettingsSheet` in `Sheet`; `ConfirmDialog` for the few things worth asking about.
+- `e2e/`: Playwright tests. They judge colours and buttons by their pixels, not by their styles.
 
 To add a mode: extend `ModeSettings`, `MODES`, `DEFAULT_SETTINGS` and `buildPhases` in `workout.ts`,
 then follow the type errors. `modes.test.ts` runs its drift, pause and reload tests on it by itself.
@@ -72,13 +78,33 @@ then follow the type errors. `modes.test.ts` runs its drift, pause and reload te
 - The draining background is the progress indicator. Do not add a ring or bar.
 - One solid button per screen: the main action for that mode. The rest are outlined.
 - The setup screen stays bare. App-wide options belong in the settings sheet, not on it.
-- Digits use tabular figures and keep one layout for a whole phase, so they never jump.
+- Digits use tabular figures and keep one size for a whole phase. Minutes never get a leading zero.
 - Tap targets are at least 48x48px. Controls must not move when the state changes.
-- Guard results against stray taps: the round counter stays put after the buzzer, Repeat appears a
-  beat late, and an early Finish can be undone.
-- Reset and unlock need a hold while running. Space pauses and resumes.
+- Guard results against stray taps: the round counter stays put after the buzzer, the Done buttons
+  ignore taps for a beat, and an early Finish can be undone until the time cap.
+- Never hide a control until an animation has played: browsers can stall animations, and the control
+  then never shows. Draw it at once and hold back its taps instead.
+- Exit and Restart ask first while running and act at once while paused. Exit hides only while
+  locked. Unlock needs a hold. Space pauses and resumes.
+- All seven modes are always in view. No sideways-scrolling rows.
+- Light needs `color-scheme: only light` and the `darkreader-lock` tag, or Android's dark theme for
+  websites and the Dark Reader extension turn it dark again.
 - Respect safe-area insets. Check 320x568, 390x844, 667x375, 844x390, tablet and desktop, in both
   themes, for sideways scrolling and clipped text.
+
+## Back button
+
+- A running workout has its own browser history entry. Back asks while running, returns to setup when
+  paused or done, and does nothing while locked.
+- Safari skips entries added without a recent tap, so `useBackButton` adds a fresh one on the next
+  tap. Playwright's `goBack()` does not show this: check changes in real Safari.
+
+## Workout history
+
+- Finished workouts are always kept. One cut short is kept from 30 seconds on, as "Ended early".
+- Time is time worked: no get-ready countdown, no pauses, and only the used part of a skipped phase.
+- One workout is one entry, by its start time. Saving it again updates it, undoing a Finish removes it.
+- A workout that ends while the app is closed is saved the next time the app opens.
 
 ## Home screen app (PWA)
 

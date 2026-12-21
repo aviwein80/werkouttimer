@@ -20,21 +20,28 @@ export function digitLayout(phaseMs: number): DigitLayout {
   return sec < 6000 ? 'mm:ss' : 'mmm:ss'
 }
 
+/** Minutes never get a leading zero: a stopwatch reads 0:02 however large its layout is. */
 export function formatDigits(seconds: number, layout: DigitLayout): string {
-  if (layout === 'ss') return pad(seconds)
-  const minutes = Math.floor(seconds / 60)
-  return `${layout === 'm:ss' ? minutes : pad(minutes)}:${pad(seconds % 60)}`
+  return layout === 'ss' ? pad(seconds) : `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`
 }
 
-/**
- * Reads "1:30" as a minute and a half, and a plain number in the given unit: "90" is 90
- * seconds, or 90 minutes for time caps. Null if it is neither.
- */
-export function parseDuration(text: string, plainUnitSec: 1 | 60 = 1): number | null {
-  const match = /^(?:(\d{1,3}):)?(\d{1,4})$/.exec(text.trim())
-  if (!match) return null
-  if (match[1] === undefined) return Number(match[2]) * plainUnitSec
-  return Number(match[1]) * 60 + Number(match[2])
+/** "Today, 5:42 PM", "Yesterday, 7:05 AM", "Mon, Dec 14, 6:30 PM". The year only when it differs. */
+export function formatWhen(at: number, now = Date.now()): string {
+  const date = new Date(at)
+  const today = new Date(now)
+  const yesterday = new Date(now)
+  yesterday.setDate(today.getDate() - 1)
+  const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  if (date.toDateString() === today.toDateString()) return `Today, ${time}`
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`
+  const sameYear = date.getFullYear() === today.getFullYear()
+  const day = date.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(!sameYear && { year: 'numeric' }),
+  })
+  return `${day}, ${time}`
 }
 
 function pad(n: number): string {

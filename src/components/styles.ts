@@ -2,7 +2,7 @@
 export const PRIMARY = 'grid place-items-center rounded-2xl bg-ink font-bold text-ground transition-transform active:scale-98'
 
 export const SECONDARY =
-  'grid place-items-center rounded-2xl border border-ink/30 font-semibold transition-colors active:bg-ink/10 aria-disabled:opacity-35'
+  'grid place-items-center rounded-2xl border border-ink/55 font-semibold transition-colors active:bg-ink/10 aria-disabled:opacity-35'
 
 export const CHIP =
   'h-12 rounded-full border border-line text-base font-medium transition-colors ' +

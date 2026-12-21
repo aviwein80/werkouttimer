@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { clampTo, stepValue, type Range } from '../engine/workout.ts'
-import { formatDigits, parseDuration } from '../lib/format.ts'
+import { stepValue, type Range } from '../engine/workout.ts'
+import { formatDigits } from '../lib/format.ts'
+import { readTyped, type Unit } from '../lib/typedInput.ts'
 import { MinusIcon, PlusIcon } from './icons.tsx'
 
 const REPEAT_DELAY_MS = 400
 const REPEAT_EVERY_MS = 90
-
-/** What a plain typed number means. Durations also accept m:ss. */
-type Unit = 'seconds' | 'minutes' | 'count'
+/** How long to explain a value that is not what was typed. */
+const NOTE_MS = 4000
 
 interface Props {
   label: string
@@ -21,58 +21,84 @@ interface Props {
 
 export function Stepper({ label, unit, value, range, onChange, large = false }: Props) {
   const id = useId()
+  const input = useRef<HTMLInputElement>(null)
   /** What is being typed, or null when the field is showing the saved value. */
   const [draft, setDraft] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  /** The value before typing began: what an entry that makes no sense goes back to. */
+  const before = useRef(value)
   const isTime = unit !== 'count'
   const plainUnitSec = unit === 'minutes' ? 60 : 1
-  const parse = (text: string) =>
-    isTime ? parseDuration(text, plainUnitSec) : /^\d{1,3}$/.test(text) ? Number(text) : null
   const shown = isTime ? formatDigits(value, 'm:ss') : String(value)
-  const hint = draft !== null && isTime && `in ${unit}`
 
-  const input = (
-    <input
-      id={id}
-      type="text"
-      inputMode="numeric"
-      enterKeyHint="done"
-      autoComplete="off"
-      aria-label={isTime ? `${label}, in ${unit}` : label}
-      value={draft ?? shown}
-      onFocus={(e) => {
-        const field = e.currentTarget
-        // Whole units are quicker to edit as a plain number, and phone keypads have no colon.
-        setDraft(value % plainUnitSec === 0 ? String(value / plainUnitSec) : shown)
-        requestAnimationFrame(() => field.select())
-      }}
-      onChange={(e) => {
-        const text = e.currentTarget.value.replace(/[^\d:]/g, '')
-        setDraft(text)
-        const typed = parse(text)
-        if (typed !== null) onChange(clampTo(range, typed))
-      }}
-      onBlur={() => setDraft(null)}
-      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-      className={`condensed min-w-0 flex-1 rounded-lg bg-transparent text-center font-bold outline-none focus:bg-raised ${
-        large
-          ? 'h-32 text-[min(6.5rem,26vw)] short:h-24 short:text-[5rem]'
-          : 'h-14 text-[min(3.25rem,13.5vw)] roomy:text-6xl'
-      }`}
-    />
-  )
+  useEffect(() => {
+    if (!note) return
+    const timeout = setTimeout(() => setNote(null), NOTE_MS)
+    return () => clearTimeout(timeout)
+  }, [note])
+
+  // Limits are only mentioned once typing is over: "1" is a fine start to "15".
+  const typed = draft === null ? null : readTyped(draft, unit, range)
+  const typingHint = typed && ((typed.value === null && typed.note) || (isTime && `in ${unit}`))
+  const hint = typingHint || note
+
+  const step = (next: number) => {
+    // Phones can leave the field focused, which would keep showing what was typed.
+    input.current?.blur()
+    setNote(null)
+    onChange(next)
+  }
 
   return (
     <div className={large ? 'relative' : 'relative flex items-center'}>
       <label htmlFor={id} className={large ? 'sr-only' : 'w-[min(6rem,20vw)] shrink-0 text-base font-semibold min-[360px]:text-lg short:w-18'}>
         {label}
-        {hint && !large && <span className="absolute top-full left-0 -mt-3.5 text-sm font-medium text-muted">{hint}</span>}
       </label>
-      <div className="flex min-w-0 flex-1 items-center gap-1">
-        <StepButton label={`Less ${label.toLowerCase()}`} direction={-1} {...{ value, range, onChange }} />
-        {input}
-        <StepButton label={`More ${label.toLowerCase()}`} direction={1} {...{ value, range, onChange }} />
+      <div className="relative flex min-w-0 flex-1 items-center gap-1">
+        <StepButton label={`Less ${label.toLowerCase()}`} direction={-1} {...{ value, range }} onChange={step} />
+        <input
+          ref={input}
+          id={id}
+          type="text"
+          inputMode="numeric"
+          enterKeyHint="done"
+          autoComplete="off"
+          maxLength={8}
+          aria-label={isTime ? `${label}, in ${unit}` : label}
+          value={draft ?? shown}
+          onFocus={(e) => {
+            const field = e.currentTarget
+            before.current = value
+            setNote(null)
+            // Whole units are quicker to edit as a plain number, and phone keypads have no colon.
+            setDraft(value % plainUnitSec === 0 ? String(value / plainUnitSec) : shown)
+            requestAnimationFrame(() => field.select())
+          }}
+          onChange={(e) => {
+            const text = e.currentTarget.value
+            setDraft(text)
+            // Applied while typing, because tapping Start does not always leave the field first.
+            onChange(readTyped(text, unit, range).value ?? before.current)
+          }}
+          onBlur={() => {
+            setNote(typed?.note ?? null)
+            setDraft(null)
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          className={`condensed min-w-0 flex-1 rounded-lg bg-transparent text-center font-bold outline-none focus:bg-raised ${
+            large
+              ? 'h-32 text-[min(6.5rem,26vw)] short:h-24 short:text-[5rem]'
+              : 'h-14 text-[min(3.25rem,13.5vw)] roomy:text-6xl'
+          }`}
+        />
+        <StepButton label={`More ${label.toLowerCase()}`} direction={1} {...{ value, range }} onChange={step} />
+        <p
+          role="status"
+          className="pointer-events-none absolute inset-x-0 top-full -mt-2 text-center text-sm leading-5 font-medium whitespace-nowrap text-muted max-[359px]:text-xs short:text-xs short:leading-4"
+        >
+          {hint}
+        </p>
       </div>
-      {hint && large && <p className="absolute inset-x-0 top-full -mt-2 text-center text-sm font-medium text-muted">{hint}</p>}
     </div>
   )
 }

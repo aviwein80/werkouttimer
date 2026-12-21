@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runDisplay } from '../components/runDisplay.ts'
-import { recoverSession } from '../lib/storage.ts'
+import { parseSession } from '../lib/storage.ts'
 import {
   countRound,
   finishTimer,
@@ -45,7 +45,7 @@ describe('every mode', () => {
     const timer = countRound(countRound(start(mode), 1), 1)
     const raw = JSON.parse(JSON.stringify({ mode, bell: true, countsRounds: true, timer, locked: false, savedAt: T0 }))
     const now = T0 + 33_300
-    const session = recoverSession(raw, now)!
+    const session = parseSession(raw, now)!
     expect(session).toMatchObject({ mode, bell: true, countsRounds: true })
     expect(viewTimer(session.timer, now)).toEqual(viewTimer(timer, now))
     expect(session.timer.count).toBe(2)
@@ -93,8 +93,20 @@ describe('AMRAP', () => {
     for (let i = 0; i < 7; i++) state = countRound(state, 1)
     const now = T0 + 12 * MIN + 300
     state = syncTimer(state, now)
-    expect(show('amrap', state, now)).toMatchObject({ heading: 'Done', digits: '7', footnote: 'rounds in 12:00' })
+    expect(show('amrap', state, now)).toMatchObject({ heading: 'Done', digits: '7', footnote: 'rounds completed in 12:00' })
     expect(show('amrap', countRound(state, 1), now).digits).toBe('8')
+  })
+
+  it('a mistaken Finish can be undone until the cap, and never runs past it', () => {
+    const finished = finishTimer(countRound(start('amrap', { amrap }), 1), T0 + 5 * MIN)
+    expect(show('amrap', finished, T0 + 6 * MIN)).toMatchObject({ digits: '1', footnote: 'round completed in 5:00' })
+    expect(viewTimer(finished, T0 + 12 * MIN - 1).canUndoFinish).toBe(true)
+    expect(viewTimer(undoFinish(finished, T0 + 6 * MIN), T0 + 6 * MIN)).toMatchObject({ status: 'running', remainingMs: 6 * MIN })
+    // From the cap on there is no clock left to go back to, and the result stays as it was.
+    for (const now of [T0 + 12 * MIN, T0 + 3 * 60 * MIN]) {
+      expect(viewTimer(finished, now).canUndoFinish).toBe(false)
+      expect(undoFinish(finished, now)).toBe(finished)
+    }
   })
 })
 
@@ -105,7 +117,7 @@ describe('For Time', () => {
   it('counts up from zero', () => {
     const state = start('forTime', { forTime: open })
     const digits = (ms: number) => show('forTime', state, T0 + ms).digits
-    expect([0, 999, 1000, 59_999, 60_000, 754_000].map(digits)).toEqual(['00:00', '00:00', '00:01', '00:59', '01:00', '12:34'])
+    expect([0, 999, 2000, 59_999, 60_000, 754_000].map(digits)).toEqual(['0:00', '0:00', '0:02', '0:59', '1:00', '12:34'])
     expect(digits(100 * MIN)).toBe('100:00')
     expect(viewTimer(state, T0 + MIN).fraction).toBe(1)
   })
@@ -113,7 +125,7 @@ describe('For Time', () => {
   it('starts counting only after the get-ready countdown', () => {
     const state = start('forTime', { forTime: open }, 10)
     expect(show('forTime', state, T0 + 4 * SEC)).toMatchObject({ heading: 'Get ready', digits: '06', footnote: 'Next: Work' })
-    expect(show('forTime', state, T0 + 15 * SEC).digits).toBe('00:05')
+    expect(show('forTime', state, T0 + 15 * SEC).digits).toBe('0:05')
   })
 
   it('Finish stops the clock and keeps the time', () => {
@@ -125,7 +137,7 @@ describe('For Time', () => {
 
   it('stops by itself at the cap', () => {
     const state = start('forTime', { forTime: capped })
-    expect(show('forTime', state, T0 + 5 * MIN)).toMatchObject({ digits: '05:00', footnote: 'Time cap 20:00' })
+    expect(show('forTime', state, T0 + 5 * MIN)).toMatchObject({ digits: '5:00', footnote: 'Time cap 20:00' })
     const now = T0 + 45 * MIN
     expect(syncTimer(state, now).finishedAt).toBe(T0 + 20 * MIN)
     expect(show('forTime', state, now)).toMatchObject({ heading: 'Time cap', digits: '20:00' })
@@ -151,7 +163,7 @@ describe('For Time', () => {
   it('a finished time survives a reload', () => {
     const timer = finishTimer(start('forTime', { forTime: open }), T0 + 100 * SEC)
     const raw = JSON.parse(JSON.stringify({ mode: 'forTime', timer, locked: false, savedAt: T0 }))
-    expect(show('forTime', recoverSession(raw, T0 + 10 * MIN)!.timer, T0 + 10 * MIN).digits).toBe('1:40')
+    expect(show('forTime', parseSession(raw, T0 + 10 * MIN)!.timer, T0 + 10 * MIN).digits).toBe('1:40')
   })
 })
 

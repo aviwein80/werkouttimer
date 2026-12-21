@@ -14,6 +14,8 @@ export interface Phase {
   durationMs: number
   /** 1-based round this phase belongs to. 0 for prep. */
   round: number
+  /** Cut short with Skip. `durationMs` is then the time actually spent in it. */
+  skipped?: true
 }
 
 export type TimerStatus = 'running' | 'paused' | 'done'
@@ -46,7 +48,7 @@ export interface TimerView {
   round: number
   totalRounds: number
   count: number
-  /** Finished by hand with time still on the clock, so it can be undone. */
+  /** Finished by hand, and the clock would still be going, so it can be undone. */
   canUndoFinish: boolean
 }
 
@@ -124,11 +126,16 @@ export function skipPhase(state: TimerState, now: number): TimerState {
   // The phase ended on its own just before the tap landed: that already was the skip.
   if (current.index !== state.index) return current
 
+  // Leave the skipped phase as long as it really lasted, so the total time stays true.
+  const phase = current.phases[current.index]!
+  const spentMs = Math.max(1, phase.durationMs - remainingIn(current, now))
+  const phases = current.phases.with(current.index, { ...phase, durationMs: spentMs, skipped: true })
+
   const next = current.phases[current.index + 1]
   if (!next) {
-    return { ...current, status: 'done', phaseEndsAt: now, pausedRemainingMs: 0, finishedAt: now }
+    return { ...current, phases, status: 'done', phaseEndsAt: now, pausedRemainingMs: 0, finishedAt: now }
   }
-  const moved = { ...current, index: current.index + 1 }
+  const moved = { ...current, phases, index: current.index + 1 }
   return current.status === 'paused'
     ? { ...moved, pausedRemainingMs: next.durationMs }
     : { ...moved, phaseEndsAt: now + next.durationMs }
@@ -148,9 +155,12 @@ export function finishTimer(state: TimerState, now: number): TimerState {
   }
 }
 
-/** Take back a finish: a running clock picks up where it would have been, a paused one stays paused. */
+/**
+ * Take back a finish: a running clock picks up where it would have been, a paused one stays
+ * paused. Too late once that running clock would have run out.
+ */
 export function undoFinish(state: TimerState, now: number): TimerState {
-  if (state.status !== 'done' || state.pausedRemainingMs <= 0) return state
+  if (!canUndoFinish(state, now)) return state
   if (state.phaseEndsAt === 0) return { ...state, status: 'paused', finishedAt: null }
   return syncTimer({ ...state, status: 'running', pausedRemainingMs: 0, finishedAt: null }, now)
 }
@@ -181,6 +191,24 @@ export function adjustPhase(state: TimerState, deltaMs: number, now: number): Ti
     : { ...current, phases, phaseEndsAt: now + after }
 }
 
+/** Time spent working and resting so far. Leaves out the get-ready countdown and any pauses. */
+export function totalElapsedMs(state: TimerState, now: number): number {
+  const current = syncTimer(state, now)
+  const spentMs = current.phases
+    .slice(0, current.index + 1)
+    .reduce((sum, phase) => (phase.kind === 'prep' ? sum : sum + phase.durationMs), 0)
+  const inPrep = current.phases[current.index]!.kind === 'prep'
+  return inPrep ? 0 : spentMs - remainingIn(current, now)
+}
+
+/** Work phases that ran to their end. A skipped one does not count. */
+export function completedRounds(state: TimerState): number {
+  const ranOut = state.status === 'done' && state.pausedRemainingMs === 0
+  return state.phases
+    .slice(0, ranOut ? state.index + 1 : state.index)
+    .filter((phase) => phase.kind === 'work' && !phase.skipped).length
+}
+
 export function viewTimer(state: TimerState, now: number): TimerView {
   const current = syncTimer(state, now)
   const phase = current.phases[current.index]!
@@ -197,8 +225,14 @@ export function viewTimer(state: TimerState, now: number): TimerView {
     round: Math.max(1, phase.round),
     totalRounds: current.phases.at(-1)!.round,
     count: current.count,
-    canUndoFinish: current.status === 'done' && current.pausedRemainingMs > 0,
+    canUndoFinish: canUndoFinish(current, now),
   }
+}
+
+function canUndoFinish(state: TimerState, now: number): boolean {
+  if (state.status !== 'done' || state.pausedRemainingMs <= 0) return false
+  const wasPaused = state.phaseEndsAt === 0
+  return wasPaused || now < state.phaseEndsAt
 }
 
 function remainingIn(state: TimerState, now: number): number {

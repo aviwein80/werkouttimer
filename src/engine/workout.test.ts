@@ -6,7 +6,6 @@ import {
   CAP_RANGE,
   currentConfig,
   DEFAULT_SETTINGS,
-  QUICK_PICKS,
   REST_TIMER_RANGE,
   ROUNDS_RANGE,
   stepValue,
@@ -71,11 +70,6 @@ describe('configs', () => {
     const after = applyConfig(before, { mode: 'emom', settings: { everySec: 90, rounds: 7 } })
     expect(after).toEqual({ ...before, mode: 'emom', emom: { everySec: 90, rounds: 7 } })
     expect(currentConfig(after)).toEqual({ mode: 'emom', settings: { everySec: 90, rounds: 7 } })
-  })
-
-  it('quick picks match the default workouts', () => {
-    const totals = QUICK_PICKS.map(({ config }) => totalSeconds(buildPhases(applyConfig(DEFAULT_SETTINGS, config))))
-    expect(totals).toEqual([240, 580, 90])
   })
 })
 

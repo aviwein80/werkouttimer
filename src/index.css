@@ -31,7 +31,8 @@
 }
 
 [data-theme='light'] {
-  color-scheme: light;
+  /* "only": Android's dark theme for websites would otherwise turn this straight back to dark. */
+  color-scheme: only light;
   --ground: #f7f7f5;
   --sheet: #ffffff;
   --raised: #ebebe7;
@@ -79,6 +80,8 @@ html:has([data-phase='done']) { background: var(--done-fill); }
 @custom-variant side (@media (orientation: landscape) and (min-width: 600px));
 /* Tablets and desktops, either way up. */
 @custom-variant roomy (@media (min-width: 700px) and (min-height: 700px));
+/* Desktops and tablets on their side: room for the running controls in one bar along the bottom. */
+@custom-variant deck (@media (orientation: landscape) and (min-width: 1000px) and (min-height: 521px));
 /* Phones on their side. Listed last so it wins over `side`. */
 @custom-variant short (@media (orientation: landscape) and (max-height: 520px));
 
@@ -146,7 +149,7 @@ html:has([data-phase='done']) { background: var(--done-fill); }
 @container digits (min-aspect-ratio: 17 / 10) {
   .digits[data-layout='ss'] { --em: 1.16; font-stretch: 100%; }
 }
-@container digits (min-aspect-ratio: 31 / 10) {
+@container digits (min-aspect-ratio: 5 / 2) {
   .digits[data-layout='m:ss'] { --em: 2.1; font-stretch: 100%; }
 }
 
@@ -178,43 +181,30 @@ html:has([data-phase='done']) { background: var(--done-fill); }
   transition: transform var(--hold-ms) linear;
 }
 
-/* Gives sound a moment to start before saying it is off. */
-.appear-late {
-  animation: appear 200ms ease-out 900ms backwards;
-}
-@keyframes appear {
-  from { opacity: 0; }
-}
+/* ---- Sheets and questions ---- */
 
-/* Hidden, and so untappable, for a moment after the buzzer. */
-.settle {
-  animation: settle 150ms ease-out 550ms backwards;
+/* Low on phones held upright, where the thumb is. Centred everywhere else. No animation: it is
+   asked in the middle of a workout and has to be there at once. */
+.confirm {
+  position: fixed;
+  inset: auto 0 max(env(safe-area-inset-bottom), 1.25rem);
+  width: min(26rem, 100vw - 2.5rem);
+  margin: 0 auto;
+  padding: 0;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
 }
-@keyframes settle {
-  from { opacity: 0; visibility: hidden; }
-  to { opacity: 1; visibility: visible; }
+.confirm::backdrop {
+  background: rgb(0 0 0 / 0.55);
 }
-
-/* A line of choices that swipes sideways and runs off the edge of the phone. */
-@utility scroll-row {
-  display: flex;
-  margin-inline: -1.25rem;
-  padding-inline: 1.25rem;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  @media (orientation: landscape) and (min-width: 600px) {
-    margin-inline: 0;
-    padding-inline: 0;
+@media (orientation: landscape), (min-width: 700px) {
+  .confirm {
+    inset: 0;
+    margin: auto;
   }
 }
-/* Mid-page there is no screen edge to run off, so fade out instead. */
-@utility fade-end {
-  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
-  padding-right: 2.5rem;
-}
-
-/* ---- Sheets ---- */
 
 html:has(dialog[open]) {
   overflow: hidden;

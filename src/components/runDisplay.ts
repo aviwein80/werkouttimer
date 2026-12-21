@@ -47,7 +47,7 @@ function doneDisplay(mode: Mode, view: TimerView): RunDisplay {
         heading: 'Done',
         digits: String(count),
         layout: count > 99 ? 'm:ss' : 'ss',
-        footnote: `${count === 1 ? 'round' : 'rounds'} in ${clock(elapsedSeconds)}`,
+        footnote: `${count === 1 ? 'round' : 'rounds'} completed in ${clock(elapsedSeconds)}`,
       }
     case 'forTime': {
       const layout = digitLayout(Math.max(60, elapsedSeconds) * 1000)

@@ -111,13 +111,6 @@ export function applyConfig(settings: WorkoutSettings, config: ModeConfig): Work
   return { ...settings, mode: config.mode, [config.mode]: config.settings }
 }
 
-/** The one-tap chips on the setup screen. */
-export const QUICK_PICKS: { label: string; config: ModeConfig }[] = [
-  { label: 'Tabata 20/10', config: { mode: 'tabata', settings: TABATA } },
-  { label: 'HIIT 40/20', config: { mode: 'intervals', settings: HIIT } },
-  { label: 'Rest 90s', config: { mode: 'rest', settings: { restSec: 90 } } },
-]
-
 /** Turn settings into the list of phases to run. A rest timer starts at once, with no prep. */
 export function buildPhases(settings: WorkoutSettings, prepSec = 0): Phase[] {
   const { mode } = settings
