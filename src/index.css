@@ -1,0 +1,184 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('./assets/archivo-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  /* Wait for the real font: a fallback would be wider and make the digits jump. */
+  font-display: block;
+}
+
+/* ---- Tokens. Colour is reserved for phases; everything else is ink on ground. ---- */
+
+:root {
+  color-scheme: dark;
+  --ground: #0b0d10;
+  --raised: #171b20;
+  --line: #2b3138;
+  --ink: #f2f4f1;
+  --muted: #9aa3ad;
+  --prep: #f5a524;
+  --work: #14b883;
+  --rest: #ff6455;
+  --done: #6ea8e6;
+  /* Deep versions that flood the running screen. Off-white digits stay at 7:1 or better. */
+  --prep-fill: #704a00;
+  --work-fill: #0a5a41;
+  --rest-fill: #80271f;
+  --done-fill: #1f4167;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --ground: #f7f7f5;
+  --raised: #ebebe7;
+  --line: #d3d4ce;
+  --ink: #14171a;
+  --muted: #5b6269;
+  --prep: #e39200;
+  --work: #0ca674;
+  --rest: #f0503f;
+  --done: #3f86d0;
+  --prep-fill: #ffd382;
+  --work-fill: #96e0c4;
+  --rest-fill: #ffb3a8;
+  --done-fill: #b5d4f4;
+}
+
+[data-phase='prep'] { --phase: var(--prep); --phase-fill: var(--prep-fill); }
+[data-phase='work'] { --phase: var(--work); --phase-fill: var(--work-fill); }
+[data-phase='rest'] { --phase: var(--rest); --phase-fill: var(--rest-fill); }
+[data-phase='done'] { --phase: var(--done); --phase-fill: var(--done-fill); }
+
+@theme inline {
+  --font-sans: 'Archivo', system-ui, sans-serif;
+  --color-ground: var(--ground);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-phase: var(--phase);
+  --color-work: var(--work);
+  --color-rest: var(--rest);
+}
+
+/* Wide enough to work in two columns: phones on their side, tablets, desktops. */
+@custom-variant side (@media (orientation: landscape) and (min-width: 600px));
+/* Tablets and desktops, either way up. */
+@custom-variant roomy (@media (min-width: 700px) and (min-height: 700px));
+/* Phones on their side. Listed last so it wins over `side`. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 520px));
+
+@layer base {
+  html {
+    background: var(--ground);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  input {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+}
+
+/* Keeps content clear of the notch, home indicator and rounded corners. */
+@utility safe-area {
+  --safe-bottom: max(env(safe-area-inset-bottom), 1.25rem);
+  padding: max(env(safe-area-inset-top), 0.75rem) max(env(safe-area-inset-right), 1.25rem)
+    var(--safe-bottom) max(env(safe-area-inset-left), 1.25rem);
+}
+
+@utility condensed {
+  font-stretch: 62%;
+}
+
+/*
+ * The countdown fills whatever box it is given. Archivo has a width axis, so digits go
+ * tall and narrow in portrait and spread out in landscape. --em is the width of the
+ * string in ems at the chosen stretch, measured from the font's tabular digits. The
+ * negative indent lines the first digit up with the text above it.
+ */
+.digits-stage {
+  container: digits / size;
+}
+.digits {
+  --em: 0.8;
+  margin-left: -0.03em;
+  font-size: min(100cqw / var(--em), 132cqh);
+  font-stretch: 62%;
+  font-weight: 700;
+  line-height: 0.74;
+  white-space: nowrap;
+}
+.digits[data-layout='m:ss'] { --em: 1.44; }
+.digits[data-layout='mm:ss'] { --em: 1.87; }
+
+@container digits (min-aspect-ratio: 17 / 10) {
+  .digits[data-layout='ss'] { --em: 1.16; font-stretch: 100%; }
+}
+@container digits (min-aspect-ratio: 31 / 10) {
+  .digits[data-layout='m:ss'] { --em: 2.1; font-stretch: 100%; }
+}
+
+/* The whole screen is the progress bar: phase colour drains away as time runs out. */
+.phase-fill {
+  background: var(--phase-fill);
+  transform-origin: bottom;
+  will-change: transform;
+}
+
+.phase-pulse {
+  background: var(--phase);
+  opacity: 0;
+  animation: phase-pulse 650ms ease-out;
+}
+@keyframes phase-pulse {
+  from { opacity: 0.7; }
+  to { opacity: 0; }
+}
+
+/* Hold-to-confirm buttons fill up while pressed. */
+.hold-progress {
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 150ms ease-out;
+}
+[data-holding] > .hold-progress {
+  transform: scaleX(1);
+  transition: transform var(--hold-ms) linear;
+}
+
+/* Gives sound a moment to start before saying it is off. */
+.appear-late {
+  animation: appear 200ms ease-out 900ms backwards;
+}
+@keyframes appear {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Still needed as a silent cue, so soften it rather than remove it. */
+  .phase-pulse { animation-duration: 1200ms; animation-name: phase-pulse-soft; }
+  @keyframes phase-pulse-soft {
+    from { opacity: 0.35; }
+    to { opacity: 0; }
+  }
+}

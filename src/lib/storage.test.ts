@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { pauseTimer, startTimer, syncTimer, viewTimer } from '../engine/timer.ts'
+import { buildPhases, DEFAULT_SETTINGS, TABATA } from '../engine/workout.ts'
+import { parseSettings, recoverSession } from './storage.ts'
+
+const T0 = 1_800_000_000_000
+const timer = startTimer(
+  buildPhases({ ...DEFAULT_SETTINGS, mode: 'tabata', tabata: { ...TABATA, prep: false } }),
+  T0,
+)
+/** Same trip the data takes through localStorage. */
+const stored = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown
+
+describe('reload recovery', () => {
+  it('picks a running workout back up at the right second', () => {
+    const raw = stored({ timer, locked: true, savedAt: T0 })
+    const session = recoverSession(raw, T0 + 47_300)!
+    expect(session.locked).toBe(true)
+    expect(viewTimer(session.timer, T0 + 47_300)).toMatchObject({
+      status: 'running',
+      phase: { kind: 'work', round: 2 },
+      remainingMs: 2_700,
+    })
+    // Identical to an app that was never closed.
+    expect(session.timer).toEqual(syncTimer(timer, T0 + 47_300))
+  })
+
+  it('keeps a paused workout paused at the same time', () => {
+    const raw = stored({ timer: pauseTimer(timer, T0 + 5_500), locked: false, savedAt: T0 + 5_500 })
+    const session = recoverSession(raw, T0 + 3_600_000)!
+    expect(viewTimer(session.timer, T0 + 3_600_000)).toMatchObject({
+      status: 'paused',
+      remainingMs: 14_500,
+    })
+  })
+
+  it('shows a workout that finished while away, then forgets it', () => {
+    const raw = stored({ timer, locked: true, savedAt: T0 })
+    const soon = recoverSession(raw, T0 + 10 * 60_000)!
+    expect(soon.timer).toMatchObject({ status: 'done', finishedAt: T0 + 240_000 })
+    expect(soon.locked).toBe(false)
+    expect(recoverSession(raw, T0 + 24 * 3_600_000)).toBeNull()
+  })
+
+  it.each([
+    null,
+    'nonsense',
+    {},
+    { timer: {} },
+    { timer: { ...timer, index: 99 } },
+    { timer: { ...timer, phases: [] } },
+    { timer: { ...timer, phaseEndsAt: null } },
+  ])('ignores damaged data: %j', (raw) => {
+    expect(recoverSession(raw, T0)).toBeNull()
+  })
+})
+
+describe('parseSettings', () => {
+  it('round-trips saved settings', () => {
+    const settings = { ...DEFAULT_SETTINGS, mode: 'rest' as const, rest: { restSec: 120, prep: true } }
+    expect(parseSettings(stored(settings))).toEqual(settings)
+  })
+
+  it('repairs missing and out-of-range values', () => {
+    const settings = parseSettings({ mode: 'tabata', tabata: { workSec: 99_999, rounds: 'x' } })
+    expect(settings.tabata).toEqual({ ...TABATA, workSec: 3600 })
+    expect(settings.intervals).toEqual(DEFAULT_SETTINGS.intervals)
+  })
+})
