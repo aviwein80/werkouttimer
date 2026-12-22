@@ -10,6 +10,8 @@ export interface RunDisplay {
   layout: DigitLayout
   /** Line under the digits. */
   footnote: string
+  /** Set on 3, 2 and 1, when the digits pulse. It alternates, so that each one is a new beat. */
+  beat?: 'odd' | 'even'
 }
 
 const PHASE_LABEL: Record<PhaseKind, string> = { prep: 'Get ready', work: 'Work', rest: 'Rest' }
@@ -21,7 +23,8 @@ export function runDisplay(mode: Mode, view: TimerView): RunDisplay {
 
 function activeDisplay(mode: Mode, view: TimerView): RunDisplay {
   const { phase, seconds, elapsedSeconds } = view
-  const base = { title: title(mode, view), heading: PHASE_LABEL[phase.kind] }
+  const beat: RunDisplay['beat'] = seconds >= 1 && seconds <= 3 ? (seconds % 2 ? 'odd' : 'even') : undefined
+  const base = { title: title(mode, view), heading: PHASE_LABEL[phase.kind], beat }
 
   if (mode === 'forTime' && phase.kind === 'work') {
     const open = phase.durationMs === OPEN_ENDED_MS

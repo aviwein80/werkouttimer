@@ -73,10 +73,19 @@ then follow the type errors. `modes.test.ts` runs its drift, pause and reload te
 
 ## UI standards
 
-- Colour means phase and nothing else: prep amber, work emerald, rest coral, done blue. Buttons are
-  ink on ground. No gradients, quotes, ads or decoration.
-- The draining background is the progress indicator. Do not add a ring or bar.
-- One solid button per screen: the main action for that mode. The rest are outlined.
+- On the running screen colour means phase and nothing else: prep gold, work emerald, rest coral, done
+  teal. The main button there is ink on ground, the others are frosted glass.
+- On the setup screen and its sheets colour means mode: one accent each, set by `data-mode`. It goes on
+  the glow at the top, the chosen mode, Start, switches and picked chips. No quotes, ads or decoration.
+- In the dark theme Get ready is black on gold. Amber dark enough for white digits is brown.
+- Text keeps 5:1 or better on every shade it can sit on. `look.spec.ts` checks all of them.
+- Materials live in `index.css`: `surface` (rows), `key` (minus and plus), `chip`, `glass`, `press`.
+  Never animate a button's colours: if it stalls at a phase change, the label cannot be read.
+- The draining background is the progress indicator. Do not add a ring or bar. It slides down rather
+  than shrinking, so its bright edge stays crisp.
+- Motion: digits pulse on 3-2-1, two rings go out once on Done, sheets spring open. All of it is off
+  under `prefers-reduced-motion`, and the screen must be complete with every animation stalled.
+- One solid button per screen: the main action for that mode. The rest are glass.
 - The setup screen stays bare. App-wide options belong in the settings sheet, not on it.
 - Digits use tabular figures and keep one size for a whole phase. Minutes never get a leading zero.
 - Tap targets are at least 48x48px. Controls must not move when the state changes.

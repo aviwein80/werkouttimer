@@ -24,6 +24,7 @@ test.describe('typing a number', () => {
   const type = async (page: Page, field: string, text: string) => {
     const input = page.getByRole('textbox', { name: field })
     await input.click()
+    await page.clock.runFor(50) // it selects its text a frame after being tapped
     await input.fill('')
     await input.pressSequentially(text)
     await input.press('Enter')

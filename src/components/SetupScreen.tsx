@@ -2,10 +2,11 @@ import { buildPhases, totalSeconds, type WorkoutSettings } from '../engine/worko
 import { formatClock } from '../lib/format.ts'
 import { ModeBar } from './ModeBar.tsx'
 import { ModeFields } from './ModeFields.tsx'
-import { PRIMARY } from './styles.ts'
+import { ACCENT } from './styles.ts'
 import { WorkoutStrip } from './WorkoutStrip.tsx'
 
-const HEADER_BUTTON = 'h-12 px-2.5 text-base font-medium text-muted transition-colors hover:text-ink active:text-ink'
+const HEADER_BUTTON =
+  'press h-12 px-2.5 max-[389px]:px-2 text-[0.9375rem] font-semibold text-muted hover:text-ink active:text-ink'
 
 interface Props {
   settings: WorkoutSettings
@@ -20,10 +21,12 @@ export function SetupScreen({ settings, onChange, onStart, onOpenHistory, onOpen
   const phases = buildPhases(settings)
 
   return (
-    <div className="safe-area mx-auto flex min-h-dvh max-w-xl flex-col side:max-w-5xl">
+    <div className="safe-area relative mx-auto flex min-h-dvh max-w-xl flex-col side:max-w-5xl">
       <header className="flex h-12 items-center justify-between">
         <h1 className="text-base font-semibold max-[359px]:sr-only">Workout Timer</h1>
-        <div className="-mr-2.5 flex max-[359px]:-ml-2.5">
+        {/* The glass is drawn a little shorter than the buttons, which stay a full 48px tall. */}
+        <div className="relative flex px-1.5 max-[389px]:px-0.5">
+          <div className="glass absolute inset-x-0 inset-y-1 -z-1 rounded-full" />
           <button type="button" onClick={onOpenHistory} className={HEADER_BUTTON}>
             History
           </button>
@@ -45,16 +48,16 @@ export function SetupScreen({ settings, onChange, onStart, onOpenHistory, onOpen
           <ModeFields settings={settings} onChange={onChange} />
         </div>
 
-        <div className="sticky bottom-0 -mx-5 -mb-(--safe-bottom) bg-ground px-5 pt-4 pb-(--safe-bottom) side:static side:m-0 side:p-0 side:pt-3 roomy:pt-8">
+        <div className="sticky bottom-0 -mx-5 -mb-(--safe-bottom) bg-ground px-5 pt-4 side:bg-transparent pb-(--safe-bottom) side:static side:m-0 side:p-0 side:pt-3 roomy:pt-8">
           {phases.length > 1 && (
             <div className="mb-4">
               <WorkoutStrip phases={phases} />
-              <p className="mt-2 text-base text-muted">
-                Total <span className="font-semibold text-ink">{formatClock(totalSeconds(phases))}</span>
+              <p className="surface mt-3 w-fit rounded-full px-3.5 py-0.5 text-sm font-medium text-muted short:mt-2">
+                Total <span className="ml-1 text-lg font-bold text-ink">{formatClock(totalSeconds(phases))}</span>
               </p>
             </div>
           )}
-          <button type="button" onClick={onStart} className={`${PRIMARY} h-18 w-full text-2xl roomy:h-20`}>
+          <button type="button" onClick={onStart} className={`${ACCENT} h-18 w-full text-2xl roomy:h-20`}>
             Start
           </button>
         </div>

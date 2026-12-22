@@ -50,8 +50,8 @@ export function Stepper({ label, unit, value, range, onChange, large = false }: 
   }
 
   return (
-    <div className={large ? 'relative' : 'relative flex items-center'}>
-      <label htmlFor={id} className={large ? 'sr-only' : 'w-[min(6rem,20vw)] shrink-0 text-base font-semibold min-[360px]:text-lg short:w-18'}>
+    <div className={`surface relative ${large ? 'p-2' : 'flex items-center py-2 pr-2 pl-3 max-[359px]:pr-1.5 max-[359px]:pl-2.5 short:py-1'}`}>
+      <label htmlFor={id} className={large ? 'sr-only' : 'w-[min(6rem,19.5vw)] shrink-0 text-base font-semibold min-[360px]:text-lg short:w-18'}>
         {label}
       </label>
       <div className="relative flex min-w-0 flex-1 items-center gap-1">
@@ -87,14 +87,14 @@ export function Stepper({ label, unit, value, range, onChange, large = false }: 
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           className={`condensed min-w-0 flex-1 rounded-lg bg-transparent text-center font-bold outline-none focus:bg-raised ${
             large
-              ? 'h-32 text-[min(6.5rem,26vw)] short:h-24 short:text-[5rem]'
-              : 'h-14 text-[min(3.25rem,13.5vw)] roomy:text-6xl'
+              ? 'h-32 text-[min(6.5rem,26vw)] max-[359px]:text-[22vw] short:h-24 short:text-[5rem]'
+              : 'h-14 text-[min(3.25rem,13.5vw)] max-[359px]:text-[12vw] roomy:text-6xl'
           }`}
         />
         <StepButton label={`More ${label.toLowerCase()}`} direction={1} {...{ value, range }} onChange={step} />
         <p
           role="status"
-          className="pointer-events-none absolute inset-x-0 top-full -mt-2 text-center text-sm leading-5 font-medium whitespace-nowrap text-muted max-[359px]:text-xs short:text-xs short:leading-4"
+          className="pointer-events-none absolute inset-x-0 top-full -mt-3 text-center text-sm leading-5 font-medium whitespace-nowrap text-muted max-[359px]:text-xs short:text-xs short:leading-4"
         >
           {hint}
         </p>
@@ -152,7 +152,7 @@ function StepButton({ label, direction, value, range, onChange }: StepButtonProp
         if (!repeated.current) step()
         repeated.current = false
       }}
-      className="grid size-14 shrink-0 place-items-center rounded-full bg-raised transition-transform active:scale-92 aria-disabled:opacity-35"
+      className="press key grid size-14 shrink-0 place-items-center rounded-full aria-disabled:opacity-35"
     >
       {direction === 1 ? <PlusIcon /> : <MinusIcon />}
     </button>

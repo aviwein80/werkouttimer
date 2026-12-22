@@ -67,5 +67,5 @@ test('Light is there from the first paint after a reload', async ({ page }) => {
   await pickTheme(page, 'Light')
   await page.reload({ waitUntil: 'commit' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#F7F7F5')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#EFF3F8')
 })

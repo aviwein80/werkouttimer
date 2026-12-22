@@ -16,7 +16,7 @@ export function ModeBar({ mode, onChange }: Props) {
           type="button"
           aria-pressed={mode === value}
           onClick={() => onChange(value)}
-          className={`${CHIP} condensed min-w-0 text-xl font-bold whitespace-nowrap max-[359px]:text-lg roomy:h-16 roomy:text-3xl ${
+          className={`${CHIP} chip-solid condensed min-w-0 text-xl font-bold whitespace-nowrap max-[359px]:text-lg roomy:h-16 roomy:text-3xl ${
             i < 4 ? 'col-span-3' : 'col-span-4'
           }`}
         >

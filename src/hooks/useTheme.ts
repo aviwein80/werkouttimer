@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { loadTheme, saveTheme, type ThemeChoice } from '../lib/storage.ts'
 
-const GROUND = { dark: '#0B0D10', light: '#F7F7F5' }
+const GROUND = { dark: '#0B0D10', light: '#EFF3F8' }
 
 export function useTheme() {
   const [theme, setTheme] = useState(loadTheme)

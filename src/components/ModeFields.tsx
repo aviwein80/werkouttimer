@@ -99,14 +99,14 @@ export function ModeFields({ settings, onChange }: Props) {
           {s.hasCap ? (
             <Stepper large label="Time cap" unit="minutes" value={s.capSec} range={CAP_RANGE} onChange={(capSec) => set(mode, { capSec })} />
           ) : (
-            <p className="flex h-32 items-center justify-center text-center text-lg text-muted short:h-24">
+            <p className="surface flex h-36.5 items-center justify-center text-center text-lg text-muted short:h-28.5">
               Counts up until you tap Finish.
             </p>
           )}
-          <BelowLarge>
+          <Switches>
             <Switch label="Stop at a time cap" checked={s.hasCap} onChange={(hasCap) => set(mode, { hasCap })} />
             <Switch label="Count rounds" checked={s.countRounds} onChange={(countRounds) => set(mode, { countRounds })} />
-          </BelowLarge>
+          </Switches>
         </>
       )
     }
@@ -125,9 +125,9 @@ export function ModeFields({ settings, onChange }: Props) {
 }
 
 const Rows = ({ children }: { children: ReactNode }) => (
-  <div className="flex flex-col gap-3 roomy:gap-5 short:gap-1">{children}</div>
+  <div className="flex flex-col gap-2.5 roomy:gap-4 short:gap-1.5">{children}</div>
 )
 const Switches = ({ children }: { children: ReactNode }) => (
-  <div className="mt-4 roomy:mt-8 short:mt-1">{children}</div>
+  <div className="surface mt-2.5 divide-y divide-line px-3.5 py-1 roomy:mt-4 roomy:py-2 short:mt-1.5 short:py-0">{children}</div>
 )
 const BelowLarge = ({ children }: { children: ReactNode }) => <div className="mt-6 short:mt-4">{children}</div>

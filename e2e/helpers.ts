@@ -56,8 +56,9 @@ export async function finishWorkout(page: Page, mode: ModeName) {
 }
 
 /**
- * Reads real pixels: how light the background of a region is (0 to 1), taken from its commonest
- * colour, and the strongest contrast found in it.
+ * Reads real pixels: how light a region is (0 to 1), and the strongest contrast found in it.
+ * Lightness is the middle value of all pixels. The commonest one would be the digits, as they are
+ * one flat colour while the ground behind them is shaded.
  */
 export async function pixels(page: Page, target?: Locator) {
   const box = target && (await target.boundingBox())
@@ -71,19 +72,40 @@ export async function pixels(page: Page, target?: Locator) {
     context.drawImage(image, 0, 0)
     const { data: rgba } = context.getImageData(0, 0, image.width, image.height)
     const linear = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
-    const shades = new Map<number, number>()
+    const shades: number[] = []
     let min = 1
     let max = 0
     for (let i = 0; i < rgba.length; i += 4) {
       const light = 0.2126 * linear(rgba[i]!) + 0.7152 * linear(rgba[i + 1]!) + 0.0722 * linear(rgba[i + 2]!)
-      const shade = Math.round(light * 100) / 100
-      shades.set(shade, (shades.get(shade) ?? 0) + 1)
+      shades.push(light)
       min = Math.min(min, light)
       max = Math.max(max, light)
     }
-    const [lightness] = [...shades].sort((a, b) => b[1] - a[1])[0]!
+    const lightness = shades.sort((a, b) => a - b)[Math.floor(shades.length / 2)]!
     return { lightness, contrast: (max + 0.05) / (min + 0.05) }
   }, png)
 }
 
 export const boxOf = async (locator: Locator) => (await locator.boundingBox())!
+
+/** Contrast between two colours as the browser resolves them, custom properties and mixes included. */
+export async function contrastOf(target: Locator, text: string, ground: string) {
+  return target.evaluate(
+    (el, colours) => {
+      const probe = el.appendChild(document.createElement('i'))
+      const context = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+      const [a, b] = colours.map((colour) => {
+        probe.style.color = colour
+        context.fillStyle = getComputedStyle(probe).color
+        context.fillRect(0, 0, 1, 1)
+        const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) =>
+          v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+        ) as [number, number, number]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+      }) as [number, number]
+      probe.remove()
+      return Math.max(a, b) / Math.min(a, b)
+    },
+    [text, ground],
+  )
+}

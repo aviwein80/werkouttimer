@@ -9,60 +9,163 @@
   font-display: block;
 }
 
-/* ---- Tokens. Colour is reserved for phases; everything else is ink on ground. ---- */
+/*
+ * ---- Tokens ----
+ * On the running screen colour means phase and nothing else. On the setup screen it means mode.
+ * Each phase has a bright colour (edges, flashes, the timeline) and a three-stop fill that floods
+ * the running screen: lit at the waterline (-hi), then the phase colour, then deeper towards the
+ * floor (-lo). Text keeps 5:1 or better on the lit stop, and about 7:1 on the rest.
+ */
+
+/* Registered so a change of mode can fade from one accent to the next. */
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #2ce394;
+}
 
 :root {
   color-scheme: dark;
   --ground: #0b0d10;
   --sheet: #14181d;
-  --raised: #171b20;
+  --raised: #1f252c;
   --line: #2b3138;
   --ink: #f2f4f1;
-  --muted: #9aa3ad;
-  --prep: #f5a524;
-  --work: #14b883;
-  --rest: #ff6455;
-  --done: #6ea8e6;
-  /* Deep versions that flood the running screen. Off-white digits stay at 7:1 or better. */
-  --prep-fill: #704a00;
-  --work-fill: #0a5a41;
-  --rest-fill: #80271f;
-  --done-fill: #1f4167;
+  --muted: #a1aab4;
+  --prep: #ffb81c;
+  --work: #1fe08f;
+  --rest: #ff5a48;
+  --done: #35d0f5;
+
+  --work-hi: #007a4e;
+  --work-fill: #006a45;
+  --work-lo: #004f39;
+  --rest-hi: #c42b20;
+  --rest-fill: #ab1f1a;
+  --rest-lo: #821217;
+  --done-hi: #00738f;
+  --done-fill: #006180;
+  --done-lo: #004766;
+  --prep-hi: #ffd257;
+  --prep-fill: #ffbb22;
+  --prep-lo: #ffa40f;
+
+  /* Raised rows and keys: a face lit from above, a bright top edge, a shadow below. */
+  --face-top: #1b2128;
+  --face-bottom: #13171c;
+  --face-line: #2a313a;
+  --key-top: #323a45;
+  --key-bottom: #222932;
+  --key-line: #404a56;
+  --edge-light: rgb(255 255 255 / 0.1);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 24px -14px rgb(0 0 0 / 0.9);
+  --key-shadow: 0 1px 1px rgb(0 0 0 / 0.5), 0 5px 10px -4px rgb(0 0 0 / 0.75);
+  --glow: 30%;
+  --glow-mid: 11%;
+
+  /* Frosted glass, for controls that float over the running screen or a sheet. */
+  --glass: rgb(255 255 255 / 0.11);
+  --glass-line: rgb(255 255 255 / 0.3);
+  --glass-light: rgb(255 255 255 / 0.22);
+  --glass-shadow: 0 6px 16px -10px rgb(0 0 0 / 0.6);
+  --scrim: rgb(0 0 0 / 0.55);
+
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 [data-theme='light'] {
   /* "only": Android's dark theme for websites would otherwise turn this straight back to dark. */
   color-scheme: only light;
-  --ground: #f7f7f5;
+  --ground: #eff3f8;
   --sheet: #ffffff;
-  --raised: #ebebe7;
-  --line: #d3d4ce;
-  --ink: #14171a;
-  --muted: #5b6269;
-  --prep: #e39200;
-  --work: #0ca674;
-  --rest: #f0503f;
-  --done: #3f86d0;
-  --prep-fill: #ffd382;
-  --work-fill: #96e0c4;
-  --rest-fill: #ffb3a8;
-  --done-fill: #b5d4f4;
+  --raised: #e6ebf2;
+  --line: #d3dae3;
+  --ink: #10151b;
+  --muted: #56606c;
+  --prep: #ffb000;
+  --work: #00bd78;
+  --rest: #ff4a36;
+  --done: #12b3e0;
+
+  --work-hi: #83f5c0;
+  --work-fill: #4be5a1;
+  --work-lo: #2bd08b;
+  --rest-hi: #ffb0a3;
+  --rest-fill: #ff9081;
+  --rest-lo: #ff7766;
+  --done-hi: #a4ebfd;
+  --done-fill: #69d8f6;
+  --done-lo: #3fc3ea;
+  --prep-hi: #ffe07f;
+  --prep-fill: #ffca3d;
+  --prep-lo: #ffb312;
+
+  --face-top: #ffffff;
+  --face-bottom: #fafbfd;
+  --face-line: #dbe2ea;
+  --key-top: #ffffff;
+  --key-bottom: #edf1f6;
+  --key-line: #cad3dd;
+  --edge-light: #ffffff;
+  --shadow: 0 1px 2px rgb(24 39 63 / 0.07), 0 14px 26px -16px rgb(24 39 63 / 0.32);
+  --key-shadow: 0 1px 2px rgb(24 39 63 / 0.12), 0 6px 12px -5px rgb(24 39 63 / 0.28);
+  --glow: 40%;
+  --glow-mid: 17%;
+
+  --glass: rgb(255 255 255 / 0.42);
+  --glass-line: rgb(16 21 27 / 0.26);
+  --glass-light: rgb(255 255 255 / 0.85);
+  --glass-shadow: 0 6px 16px -10px rgb(24 39 63 / 0.45);
+  --scrim: rgb(24 34 50 / 0.42);
 }
 
-[data-phase='prep'] { --phase: var(--prep); --phase-fill: var(--prep-fill); }
-[data-phase='work'] { --phase: var(--work); --phase-fill: var(--work-fill); }
-[data-phase='rest'] { --phase: var(--rest); --phase-fill: var(--rest-fill); }
-[data-phase='done'] { --phase: var(--done); --phase-fill: var(--done-fill); }
+/* One accent per mode. All are bright enough to carry near-black text in both themes. */
+[data-mode] { --on-accent: #0b0f13; transition: --accent 350ms ease-out; }
+[data-mode='intervals'] { --accent: #2ce394; }
+[data-mode='tabata'] { --accent: #ff8a3c; }
+[data-mode='rest'] { --accent: #ff6a5a; }
+[data-mode='emom'] { --accent: #4fa3ff; }
+[data-mode='amrap'] { --accent: #a98bff; }
+[data-mode='forTime'] { --accent: #ffc22e; }
+[data-mode='boxing'] { --accent: #ff6ba6; }
+[data-theme='light'] [data-mode='intervals'] { --accent: #14d488; }
+[data-theme='light'] [data-mode='tabata'] { --accent: #ff7d29; }
+[data-theme='light'] [data-mode='rest'] { --accent: #ff6350; }
+[data-theme='light'] [data-mode='emom'] { --accent: #3f97ff; }
+[data-theme='light'] [data-mode='amrap'] { --accent: #9c7bff; }
+[data-theme='light'] [data-mode='forTime'] { --accent: #ffb914; }
+[data-theme='light'] [data-mode='boxing'] { --accent: #ff5c9d; }
+
+[data-phase='prep'] { --phase: var(--prep); --phase-hi: var(--prep-hi); --phase-fill: var(--prep-fill); --phase-lo: var(--prep-lo); }
+[data-phase='work'] { --phase: var(--work); --phase-hi: var(--work-hi); --phase-fill: var(--work-fill); --phase-lo: var(--work-lo); }
+[data-phase='rest'] { --phase: var(--rest); --phase-hi: var(--rest-hi); --phase-fill: var(--rest-fill); --phase-lo: var(--rest-lo); }
+[data-phase='done'] { --phase: var(--done); --phase-hi: var(--done-hi); --phase-fill: var(--done-fill); --phase-lo: var(--done-lo); }
+
+/* The drained part keeps a trace of the phase, so it never reads as switched off. */
+[data-phase] { --ink: #ffffff; --ground: color-mix(in oklab, var(--phase) 16%, #0b0d10); --waterline: color-mix(in oklab, var(--phase) 55%, white); }
+[data-theme='light'] [data-phase] { --ink: #10151b; --ground: color-mix(in oklab, var(--phase) 12%, #ffffff); --waterline: #ffffff; }
+/*
+ * Amber dark enough to carry white digits is brown. So in the dark theme Get ready turns the other
+ * way: near-black digits on gold, with a deeper amber where it has drained.
+ */
+:root:not([data-theme='light']) [data-phase='prep'] {
+  --ink: #120d02;
+  --ground: #e08600;
+  --glass: rgb(255 255 255 / 0.26);
+  --glass-line: rgb(18 13 2 / 0.36);
+  --glass-light: rgb(255 255 255 / 0.6);
+  --glass-shadow: 0 6px 16px -10px rgb(60 30 0 / 0.6);
+}
 
 html { background: var(--ground); }
 /*
  * Some iOS versions leave a strip outside the page in home screen apps. It shows the root
  * background, so match it to the running screen and the strip disappears.
  */
-html:has([data-phase='prep']) { background: var(--prep-fill); }
-html:has([data-phase='work']) { background: var(--work-fill); }
-html:has([data-phase='rest']) { background: var(--rest-fill); }
-html:has([data-phase='done']) { background: var(--done-fill); }
+html:has([data-phase='prep']) { background: var(--prep-lo); }
+html:has([data-phase='work']) { background: var(--work-lo); }
+html:has([data-phase='rest']) { background: var(--rest-lo); }
+html:has([data-phase='done']) { background: var(--done-lo); }
 
 @theme inline {
   --font-sans: 'Archivo', system-ui, sans-serif;
@@ -72,6 +175,7 @@ html:has([data-phase='done']) { background: var(--done-fill); }
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-phase: var(--phase);
+  --color-accent: var(--accent);
   --color-work: var(--work);
   --color-rest: var(--rest);
 }
@@ -124,6 +228,115 @@ html:has([data-phase='done']) { background: var(--done-fill); }
   font-stretch: 62%;
 }
 
+/* ---- Materials ---- */
+
+@layer components {
+  /* Anything that can be pressed: down at once, back with a little spring. Colours are never
+     animated: a stalled animation would leave a label on the colour of the phase before. */
+  .press {
+    transition:
+      scale 280ms var(--spring),
+      box-shadow 420ms ease-out;
+  }
+  .press:active:not([aria-disabled='true']) {
+    scale: var(--press, 0.95);
+    transition-duration: 60ms;
+  }
+
+  /* A row of the setup screen: one raised plate. */
+  .surface {
+    background: linear-gradient(var(--face-top), var(--face-bottom));
+    border: 1px solid var(--face-line);
+    border-radius: 1.25rem;
+    box-shadow: inset 0 1px 0 var(--edge-light), var(--shadow);
+  }
+
+  /* The minus and plus keys. The ring goes on with the finger and fades after it. */
+  .key {
+    background: linear-gradient(var(--key-top), var(--key-bottom));
+    border: 1px solid var(--key-line);
+    box-shadow: 0 0 0 0 var(--accent), inset 0 1px 0 var(--edge-light), var(--key-shadow);
+  }
+  .key:active:not([aria-disabled='true']) {
+    box-shadow: 0 0 0 3px var(--accent), inset 0 1px 0 var(--edge-light), var(--key-shadow);
+  }
+
+  .chip {
+    background: linear-gradient(var(--face-top), var(--face-bottom));
+    border: 1px solid var(--face-line);
+    box-shadow: inset 0 1px 0 var(--edge-light), 0 1px 2px rgb(0 0 0 / 0.08);
+  }
+  .chip[aria-pressed='true'] {
+    background: color-mix(in oklab, var(--accent) 24%, var(--face-bottom));
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .chip-solid[aria-pressed='true'] {
+    color: var(--on-accent);
+    background: linear-gradient(color-mix(in oklab, var(--accent) 86%, white), var(--accent));
+    border-color: transparent;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.5),
+      0 6px 16px -6px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+
+  .solid-accent {
+    color: var(--on-accent);
+    background: linear-gradient(color-mix(in oklab, var(--accent) 82%, white), var(--accent));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.6),
+      inset 0 -2px 0 rgb(0 0 0 / 0.12),
+      0 10px 26px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  .solid-ink {
+    color: var(--ground);
+    background: var(--ink);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.25),
+      0 10px 22px -12px rgb(0 0 0 / 0.55);
+  }
+
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--glass-line);
+    box-shadow: inset 0 1px 0 var(--glass-light), var(--glass-shadow);
+    -webkit-backdrop-filter: blur(10px) saturate(1.3);
+    backdrop-filter: blur(10px) saturate(1.3);
+  }
+  .glass.press:active:not([aria-disabled='true']) {
+    background: color-mix(in srgb, var(--ink) 20%, transparent);
+  }
+}
+
+/* The mode's colour, like a lamp behind the mode buttons. It fades out before it reaches the
+   top edge, where it would show a seam against the status bar. */
+.mode-glow {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 26rem;
+  pointer-events: none;
+  background: radial-gradient(
+    75% 12rem at 50% 9rem,
+    color-mix(in srgb, var(--accent) var(--glow), transparent),
+    color-mix(in srgb, var(--accent) var(--glow-mid), transparent) 50%,
+    transparent
+  );
+}
+/* Wide screens: larger and fainter, or it reads as a smudge above the controls. */
+@media (min-width: 700px) and (min-height: 700px) {
+  .mode-glow {
+    height: 44rem;
+    opacity: 0.6;
+    background-image: radial-gradient(
+      70% 24rem at 50% 18rem,
+      color-mix(in srgb, var(--accent) var(--glow), transparent),
+      color-mix(in srgb, var(--accent) var(--glow-mid), transparent) 50%,
+      transparent
+    );
+  }
+}
+
 /*
  * The countdown fills whatever box it is given. Archivo has a width axis, so digits go
  * tall and narrow in portrait and spread out in landscape. --em is the width of the
@@ -153,11 +366,64 @@ html:has([data-phase='done']) { background: var(--done-fill); }
   .digits[data-layout='m:ss'] { --em: 2.1; font-stretch: 100%; }
 }
 
-/* The whole screen is the progress bar: phase colour drains away as time runs out. */
+/*
+ * The whole screen is the progress bar: phase colour drains away as time runs out. The panel slides
+ * down rather than shrinking, so its lit edge and shading ride along and are never squashed.
+ */
 .phase-fill {
-  background: var(--phase-fill);
-  transform-origin: bottom;
+  background: linear-gradient(var(--phase-hi), var(--phase-fill) 38%, var(--phase-lo));
   will-change: transform;
+}
+/* The waterline: a bright edge, with a little light spilling above it. */
+.phase-edge::before,
+.phase-edge::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+}
+.phase-edge::before {
+  height: 3px;
+  background: var(--waterline);
+}
+.phase-edge::after {
+  height: 4.5rem;
+  translate: 0 -100%;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--phase) 26%, transparent));
+}
+
+/*
+ * The last three seconds land like a beat. Two names for one movement, because an animation only
+ * plays again when its name changes. The digits are full size throughout, so a stall costs nothing.
+ */
+.digits[data-beat='odd'] { animation: beat-odd 380ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+.digits[data-beat='even'] { animation: beat-even 380ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+@keyframes beat-odd {
+  from { scale: 1.07; }
+  to { scale: 1; }
+}
+@keyframes beat-even {
+  from { scale: 1.07; }
+  to { scale: 1; }
+}
+
+/* Two rings go out from the result, once. Behind everything, and invisible unless playing. */
+.done-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(90vmin, 36rem);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 5px solid var(--phase);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: done-ring 1000ms cubic-bezier(0.15, 0.7, 0.3, 1);
+}
+.done-ring + .done-ring { animation-delay: 170ms; }
+@keyframes done-ring {
+  from { scale: 0.35; opacity: 0.9; }
+  to { scale: 1.7; opacity: 0; }
 }
 
 .phase-pulse {
@@ -166,7 +432,7 @@ html:has([data-phase='done']) { background: var(--done-fill); }
   animation: phase-pulse 650ms ease-out;
 }
 @keyframes phase-pulse {
-  from { opacity: 0.7; }
+  from { opacity: 0.55; }
   to { opacity: 0; }
 }
 
@@ -192,12 +458,15 @@ html:has([data-phase='done']) { background: var(--done-fill); }
   margin: 0 auto;
   padding: 0;
   color: var(--ink);
-  background: var(--sheet);
+  background: color-mix(in srgb, var(--sheet) 92%, transparent);
   border: 1px solid var(--line);
   border-radius: 1.5rem;
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 24px 60px -20px rgb(0 0 0 / 0.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
 }
 .confirm::backdrop {
-  background: rgb(0 0 0 / 0.55);
+  background: var(--scrim);
 }
 @media (orientation: landscape), (min-width: 700px) {
   .confirm {
@@ -209,31 +478,43 @@ html:has([data-phase='done']) { background: var(--done-fill); }
 html:has(dialog[open]) {
   overflow: hidden;
 }
+/* It springs a touch past its resting place, so it reaches --spare beyond the edge of the screen. */
 .sheet {
+  --spare: 1.5rem;
   position: fixed;
-  inset: auto 0 0;
+  inset: auto 0 calc(var(--spare) * -1);
   width: 100%;
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 var(--spare);
   color: var(--ink);
-  background: var(--sheet);
-  border-radius: 1.5rem 1.5rem 0 0;
+  background: color-mix(in srgb, var(--sheet) 90%, transparent);
+  border: 0;
+  border-top: 1px solid var(--face-line);
+  border-radius: 1.75rem 1.75rem 0 0;
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 -16px 48px -20px rgb(0 0 0 / 0.5);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
   translate: 0 100%;
+  /* Closing: quick, and no spring. */
   transition:
-    translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    overlay 260ms allow-discrete,
-    display 260ms allow-discrete;
+    translate 240ms cubic-bezier(0.5, 0, 0.8, 0.4),
+    overlay 240ms allow-discrete,
+    display 240ms allow-discrete;
 }
 .sheet[open] {
   translate: 0 0;
+  transition:
+    translate 440ms cubic-bezier(0.25, 1.2, 0.4, 1),
+    overlay 440ms allow-discrete,
+    display 440ms allow-discrete;
 }
 @starting-style {
   .sheet[open] { translate: 0 100%; }
 }
 .sheet::backdrop {
-  background: rgb(0 0 0 / 0.55);
+  background: var(--scrim);
   opacity: 0;
   transition:
     opacity 260ms,
@@ -265,10 +546,14 @@ html:has(dialog[open]) {
 }
 @media ((orientation: landscape) and (min-width: 600px)) or ((min-width: 700px) and (min-height: 700px)) {
   .sheet {
-    inset: 0 0 0 auto;
-    width: 26rem;
+    inset: 0 calc(var(--spare) * -1) 0 auto;
+    width: calc(26rem + var(--spare));
     height: 100%;
-    border-radius: 0;
+    padding: 0 var(--spare) 0 0;
+    border-top: 0;
+    border-left: 1px solid var(--face-line);
+    border-radius: 1.75rem 0 0 1.75rem;
+    box-shadow: inset 1px 0 0 var(--edge-light), -16px 0 48px -20px rgb(0 0 0 / 0.5);
     translate: 100% 0;
   }
   @starting-style {
@@ -287,33 +572,39 @@ html:has(dialog[open]) {
   cursor: pointer;
 }
 .volume::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 6px;
+  border-radius: 3px;
   background: var(--line);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
 }
 .volume::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 6px;
+  border-radius: 3px;
   background: var(--line);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
 }
 .volume::-webkit-slider-thumb {
   appearance: none;
   width: 28px;
   height: 28px;
-  margin-top: -12px;
+  margin-top: -11px;
   border-radius: 50%;
-  background: var(--ink);
+  background: var(--accent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), var(--key-shadow);
 }
 .volume::-moz-range-thumb {
   width: 28px;
   height: 28px;
   border: 0;
   border-radius: 50%;
-  background: var(--ink);
+  background: var(--accent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), var(--key-shadow);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet, .sheet::backdrop { transition: none; }
+  .sheet, .sheet[open], .sheet::backdrop, [data-mode], .press { transition: none; }
+  .press:active:not([aria-disabled='true']) { scale: none; }
+  .digits[data-beat], .done-ring { animation: none; }
   /* Still needed as a silent cue, so soften it rather than remove it. */
   .phase-pulse { animation-duration: 1200ms; animation-name: phase-pulse-soft; }
   @keyframes phase-pulse-soft {

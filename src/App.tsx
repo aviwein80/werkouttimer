@@ -113,7 +113,9 @@ export function App() {
     )
   }
   return (
-    <>
+    // The mode sets the accent colour, for the sheets as well.
+    <div data-mode={settings.mode} className="relative isolate">
+      <div className="mode-glow" />
       <SetupScreen
         settings={settings}
         onChange={updateSettings}
@@ -166,6 +168,6 @@ export function App() {
         theme={theme}
         onThemeChange={setTheme}
       />
-    </>
+    </div>
   )
 }

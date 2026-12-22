@@ -35,7 +35,7 @@ export function Sheet({ title, open, onClose, children }: Props) {
           <h2 id={id} className="condensed text-4xl font-bold">
             {title}
           </h2>
-          <button type="button" onClick={onClose} className="-mr-3 h-12 px-3 text-base font-semibold">
+          <button type="button" onClick={onClose} className="press glass h-12 rounded-full px-5 text-base font-semibold">
             Close
           </button>
         </header>

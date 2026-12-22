@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { describeConfig, MAX_NAME_LENGTH, suggestName, type Preset } from '../engine/presets.ts'
 import { currentConfig, type WorkoutSettings } from '../engine/workout.ts'
 import { Sheet } from './Sheet.tsx'
-import { PRIMARY, SECONDARY, TEXT_FIELD } from './styles.ts'
+import { ACCENT, SECONDARY, TEXT_FIELD } from './styles.ts'
 
 interface Props {
   open: boolean
@@ -50,7 +50,7 @@ export function PresetsSheet({ open, onClose, presets, settings, onSave, onLoad,
             onChange={(e) => setName(e.currentTarget.value)}
             className={TEXT_FIELD}
           />
-          <button type="submit" className={`${PRIMARY} h-12 shrink-0 px-5 text-base`}>
+          <button type="submit" className={`${ACCENT} h-12 shrink-0 px-5 text-base`}>
             Save
           </button>
         </div>
@@ -121,7 +121,7 @@ function EditRow({ preset, onRename, onDelete }: { preset: Preset; onRename: (na
       <button type="button" onClick={onDelete} className={`${SECONDARY} h-12 text-base`}>
         Delete
       </button>
-      <button type="submit" className={`${PRIMARY} h-12 text-base`}>
+      <button type="submit" className={`${ACCENT} h-12 text-base`}>
         Save name
       </button>
     </form>
